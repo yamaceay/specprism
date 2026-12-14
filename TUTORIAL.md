@@ -426,10 +426,14 @@ The built-in OpenAPI policy (`src/specprism/policies/openapi.yaml`):
   `deprecated`, ...) → **warning**
 - a new required property / parameter / header, or one made required →
   **breaking**; dropping `required` → **breaking**
-- additions inside responses, and response fields made required → **info**
+
+Then the direction matters. What the API writes (endpoint responses, webhook
+requests and their parameters) may grow: additions and newly required fields
+→ **info**. What clients write (endpoint requests and parameters, webhook
+responses) may loosen: dropping `required` → **info**.
 
 Shared components may serve both requests and responses, so they are judged
-conservatively. The `pyrules` built-ins are described in section 6.
+conservatively: both directions stay **breaking**. The `pyrules` built-ins are described in section 6.
 
 ## 10. Reports and exit codes
 

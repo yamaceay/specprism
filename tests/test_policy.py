@@ -1,5 +1,6 @@
 """
-test_policy.py  -  Built-in OpenAPI policy, user rules, verdict and reports.
+test_policy.py  -  The CI gate: built-in OpenAPI policy, rule mechanics, drift rules, verdict,
+policy files, exit codes and reports.
 """
 
 from __future__ import annotations
@@ -9,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from specprism.core.diff import diff
-from specprism.core.ir import Document
+from specprism.core.diff import Change, diff
+from specprism.core.ir import Document, Node
 from specprism.core.knowhow import Knowhow
-from specprism.core.policy import Policy, judge
+from specprism.core.policy import Policy, Verdict, judge
 from specprism.core.report import render
 from specprism.extractors.openapi import extract
 
@@ -20,17 +21,35 @@ ROOT = Path(__file__).parent.parent
 GOLDEN = Path(__file__).parent / "golden" / "report"
 
 
-def _api(schemas: dict[str, Any] | None = None, body: dict[str, Any] | None = None,
-         response: dict[str, Any] | None = None, params: list[Any] | None = None) -> Document:
+def _op(body: dict[str, Any] | None, response: dict[str, Any] | None, params: list[Any] | None,
+        body_required: bool) -> dict[str, Any]:
     op: dict[str, Any] = {"responses": {"200": {"description": "ok", "content": {
         "application/json": {"schema": response or {"type": "object"}}}}}}
     if body:
-        op["requestBody"] = {"content": {"application/json": {"schema": body}}}
+        op["requestBody"] = {"content": {"application/json": {"schema": body}},
+                             **({"required": True} if body_required else {})}
     if params:
         op["parameters"] = params
-    return Document.new(extract({"openapi": "3.1.0", "info": {"title": "t", "version": "1"},
-                                 "paths": {"/x": {"post": op}},
-                                 "components": {"schemas": schemas or {}}}))
+    return op
+
+
+def _spec(**extra: Any) -> Document:
+    return Document.new(extract({"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, **extra}))
+
+
+def _api(schemas: dict[str, Any] | None = None, body: dict[str, Any] | None = None,
+         response: dict[str, Any] | None = None, params: list[Any] | None = None,
+         body_required: bool = False) -> Document:
+    return _spec(paths={"/x": {"post": _op(body, response, params, body_required)}},
+                 components={"schemas": schemas or {}})
+
+
+def _hook(request: dict[str, Any] | None = None, response: dict[str, Any] | None = None) -> Document:
+    return _spec(webhooks={"paid": {"post": _op(request or OBJ, response, None, False)}})
+
+
+def _param(required: bool) -> list[Any]:
+    return [{"name": "q", "in": "query", "required": required, "schema": {"type": "string"}}]
 
 
 def _severities(a: Document, b: Document, policy: Policy | None = None) -> dict[str, str]:
@@ -40,8 +59,12 @@ def _severities(a: Document, b: Document, policy: Policy | None = None) -> dict[
 
 OBJ = {"type": "object", "properties": {"a": {"type": "string"}}}
 OBJ_REQ = {"type": "object", "required": ["a"], "properties": {"a": {"type": "string"}}}
+OBJ2 = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}
+OBJ2_REQ = {**OBJ2, "required": ["b"]}
 REQ = "api:endpoints/POST ~1x/request/content/application~1json/schema"
 RESP = "api:endpoints/POST ~1x/responses/200/content/application~1json/schema"
+HOOK_REQ = "api:webhooks/POST paid/request/content/application~1json/schema"
+HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/schema"
 
 
 @pytest.mark.parametrize("a, b, expected", [
@@ -61,6 +84,33 @@ RESP = "api:endpoints/POST ~1x/responses/200/content/application~1json/schema"
     (_api(response=OBJ_REQ), _api(response=OBJ), {f"modified {RESP}/properties/a required": "breaking"}),
     (_api(response={"type": "object"}), _api(response=OBJ_REQ),
      {f"added {RESP}/properties": "info"}),
+    # request side: loosening never breaks callers
+    (_api(body=OBJ_REQ), _api(body=OBJ), {f"modified {REQ}/properties/a required": "info"}),
+    (_api(params=_param(True)), _api(params=_param(False)),
+     {"modified api:endpoints/POST ~1x/parameters/query/q required": "info"}),
+    (_api(params=_param(False)), _api(params=_param(True)),
+     {"modified api:endpoints/POST ~1x/parameters/query/q required": "breaking"}),
+    (_api(body=OBJ, body_required=True), _api(body=OBJ),
+     {"modified api:endpoints/POST ~1x/request required": "info"}),
+    (_api(body=OBJ), _api(body=OBJ, body_required=True),
+     {"modified api:endpoints/POST ~1x/request required": "breaking"}),
+    (_api(body=OBJ2), _api(body=OBJ), {f"removed {REQ}/properties/b": "breaking"}),
+    # shared components: either side may use them, so both directions break
+    (_api(schemas={"S": OBJ_REQ}), _api(schemas={"S": OBJ}),
+     {"modified api:schemas/S/properties/a required": "breaking"}),
+    (_api(schemas={"S": OBJ}), _api(schemas={"S": OBJ_REQ}),
+     {"modified api:schemas/S/properties/a required": "breaking"}),
+    # enums: a new value may surprise readers and writers alike
+    (_api(body={"type": "string", "enum": ["a"]}), _api(body={"type": "string", "enum": ["a", "b"]}),
+     {f"modified {REQ} enum": "warning"}),
+    (_api(response={"type": "string", "enum": ["a"]}), _api(response={"type": "string", "enum": ["a", "b"]}),
+     {f"modified {RESP} enum": "warning"}),
+    # webhooks: the API writes the request and reads the subscriber's response
+    (_hook(request=OBJ), _hook(request=OBJ2_REQ), {f"added {HOOK_REQ}/properties/b": "info"}),
+    (_hook(request=OBJ_REQ), _hook(request=OBJ), {f"modified {HOOK_REQ}/properties/a required": "breaking"}),
+    (_hook(response=OBJ), _hook(response=OBJ2_REQ), {f"added {HOOK_RESP}/properties/b": "breaking"}),
+    (_hook(response=OBJ), _hook(response=OBJ2), {f"added {HOOK_RESP}/properties/b": "info"}),
+    (_hook(response=OBJ_REQ), _hook(response=OBJ), {f"modified {HOOK_RESP}/properties/a required": "info"}),
     # anywhere
     (_api(response=OBJ), _api(response={"type": "object"}), {f"removed {RESP}/properties": "breaking"}),
     (_api(schemas={"S": {"type": "string"}}), _api(schemas={"S": {"type": "integer"}}),
@@ -109,3 +159,184 @@ def test_payments_report(fmt: str, update_golden: bool, monkeypatch: pytest.Monk
         GOLDEN.mkdir(parents=True, exist_ok=True)
         path.write_text(actual, encoding="utf-8")
     assert actual == path.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Rule mechanics, on a bare tree with the built-in rules off
+# ---------------------------------------------------------------------------
+
+def _tree(**items: dict[str, Any]) -> Document:
+    ns = Node(kind="t.ns", name="t")
+    for name, attrs in items.items():
+        ns.add(Node(kind="t.item", name=name, attrs=attrs))
+    return Document.new(ns)
+
+
+def _rules(*rules: dict[str, Any], **settings: Any) -> Policy:
+    return Policy.model_validate({"defaults": False, "rules": list(rules), **settings})
+
+
+def _severity(policy: Policy, change: Change, a: Document, b: Document) -> str:
+    return policy.severity(change, a, b)
+
+
+MOD = Change(op="modified", selector="t:x", kind="t.item", attr="n", old=1, new=2)
+A, B = _tree(x={"n": 1, "tag": "old"}), _tree(x={"n": 2, "tag": "new"})
+
+
+def test_no_matching_rule_is_info() -> None:
+    assert _severity(_rules(), MOD, A, B) == "info"
+    assert _severity(_rules({"when": {"op": "added"}, "severity": "breaking"}), MOD, A, B) == "info"
+
+
+def test_last_matching_rule_wins_in_file_order() -> None:
+    warn, info = {"severity": "warning"}, {"match": "t:x", "severity": "info"}
+    assert _severity(_rules(warn, info), MOD, A, B) == "info"
+    assert _severity(_rules(info, warn), MOD, A, B) == "warning"
+    # a later rule that does not match leaves the earlier result alone
+    assert _severity(_rules(warn, {"match": "t:y", "severity": "info"}), MOD, A, B) == "warning"
+
+
+def test_every_condition_must_hold() -> None:
+    rule = {"when": {"op": ["added", "modified"], "kind": "t.*", "attr": ["n", "m"]}, "severity": "breaking"}
+    assert _severity(_rules(rule), MOD, A, B) == "breaking"
+    for miss in ({"op": "removed"}, {"kind": "u.*"}, {"attr": "m"}):
+        assert _severity(_rules({**rule, "when": {**rule["when"], **miss}}), MOD, A, B) == "info", miss
+
+
+def test_attr_old_reads_a_and_attr_new_reads_b() -> None:
+    old = {"when": {"attr_old": {"tag": "old"}}, "severity": "breaking"}
+    new = {"when": {"attr_new": {"tag": "new"}}, "severity": "breaking"}
+    assert _severity(_rules(old), MOD, A, B) == _severity(_rules(new), MOD, A, B) == "breaking"
+    # swapped sides: neither matches
+    assert _severity(_rules(old), MOD, B, A) == _severity(_rules(new), MOD, B, A) == "info"
+
+
+def test_attr_values_compare_numerically_not_by_type() -> None:
+    rule = {"when": {"attr_new": {"n": 2.0}}, "severity": "warning"}
+    assert _severity(_rules(rule), MOD, A, B) == "warning"
+    assert _severity(_rules({"when": {"attr_new": {"n": True}}, "severity": "warning"}), MOD, A,
+                     _tree(x={"n": 1})) == "info"
+
+
+def test_attr_old_follows_a_rename_and_attr_new_never_matches_a_removal() -> None:
+    a, b = _tree(x={"tag": "old"}), _tree(y={"tag": "new"})
+    renamed = Change(op="renamed", selector="t:y", kind="t.item", old="t:x", new="t:y")
+    assert _severity(_rules({"when": {"attr_old": {"tag": "old"}}, "severity": "breaking"}),
+                     renamed, a, b) == "breaking"
+    removed = Change(op="removed", selector="t:x", kind="t.item")
+    assert _severity(_rules({"when": {"attr_new": {"tag": "old"}}, "severity": "breaking"}),
+                     removed, a, a) == "info"
+
+
+def test_attrs_of_a_group_are_read_from_its_members() -> None:
+    group = Node(kind="t.group", name="g")
+    group.add(Node(kind="t.item", name="m1", attrs={"required": False}))
+    group.add(Node(kind="t.item", name="m2", attrs={"required": True}))
+    ns = Node(kind="t.ns", name="t")
+    ns.add(group)
+    b = Document.new(ns)
+    added = Change(op="added", selector="t:g", kind="t.group")
+    assert _severity(_rules({"when": {"attr_new": {"required": True}}, "severity": "breaking"}),
+                     added, _tree(), b) == "breaking"
+    assert _severity(_rules({"when": {"attr_new": {"required": "yes"}}, "severity": "breaking"}),
+                     added, _tree(), b) == "info"
+
+
+def test_built_in_rules_come_first_unless_switched_off() -> None:
+    a, b = _api(schemas={"S": {"type": "string"}}), _api(schemas={"S": {"type": "integer"}})
+    assert _severities(a, b) == {"modified api:schemas/S type": "breaking"}
+    assert _severities(a, b, Policy(defaults=False)) == {"modified api:schemas/S type": "info"}
+    later = Policy.model_validate({"rules": [{"when": {"attr": "type"}, "severity": "warning"}]})
+    assert _severities(a, b, later) == {"modified api:schemas/S type": "warning"}
+
+
+# ---------------------------------------------------------------------------
+# Drift findings
+# ---------------------------------------------------------------------------
+
+DRIFT = Change(op="modified", selector="t:x", kind="t.item", attr="n", old=1, new=2, drift="link")
+
+
+def test_drift_starts_at_drift_severity_and_ignores_ordinary_rules() -> None:
+    every = {"severity": "info"}
+    assert _severity(_rules(every), DRIFT, B, B) == "breaking"
+    assert _severity(_rules(every, drift_severity="warning"), DRIFT, B, B) == "warning"
+    assert _severity(Policy(), DRIFT, B, B) == "breaking"          # built-in rules never touch drift
+
+
+def test_drift_rules_apply_only_to_drift() -> None:
+    rule = {"match": "t:x", "when": {"drift": True}, "severity": "warning"}
+    assert _severity(_rules(rule), DRIFT, B, B) == "warning"
+    assert _severity(_rules(rule), MOD, A, B) == "info"
+
+
+def test_drift_rules_read_both_attr_sides_from_b() -> None:
+    # A is ignored for drift: both linked nodes live in the one revision checked
+    rule = {"when": {"drift": True, "attr_old": {"tag": "new"}}, "severity": "info"}
+    assert _severity(_rules(rule), DRIFT, A, B) == "info"
+    assert _severity(_rules(rule), DRIFT, B, A) == "breaking"
+
+
+# ---------------------------------------------------------------------------
+# Verdict
+# ---------------------------------------------------------------------------
+
+def _verdict(knowhow: list[dict[str, Any]] | None = None, **policy: Any) -> Verdict:
+    a, b = _api(schemas={"S": {"type": "string"}, "T": {"type": "string"}}), \
+        _api(schemas={"S": {"type": "integer"}, "T": {"type": "string", "maxLength": 3}})
+    kh = Knowhow.model_validate({"entries": knowhow or []})
+    return judge(diff(a, b), a, b, kh, Policy.model_validate(policy))
+
+
+def test_verdict_fails_on_unexplained_breaking_only_by_default() -> None:
+    v = _verdict()
+    assert {f.severity for f in v.findings} == {"breaking", "warning"}
+    assert [f.change.selector for f in v.failing] == ["api:schemas/S"] and not v.ok
+
+
+@pytest.mark.parametrize("kind", ["known_change", "suppress"])
+def test_explained_or_suppressed_changes_never_fail(kind: str) -> None:
+    v = _verdict([{"id": "k", "kind": kind, "match": "api:schemas/S", "reason": "r"}])
+    assert v.ok and v.findings[0].knowhow == ["k"] and v.findings[0].reasons == ["r"]
+
+
+def test_fail_on_chooses_the_severities_that_fail() -> None:
+    assert len(_verdict(fail_on=["breaking", "warning"]).failing) == 2
+    assert _verdict(fail_on=[]).ok
+    assert not _verdict([{"id": "e", "kind": "expect", "selector": "api:schemas/Gone"}], fail_on=[]).ok
+
+
+# ---------------------------------------------------------------------------
+# Policy files and exit codes
+# ---------------------------------------------------------------------------
+
+def test_policy_file_is_validated(tmp_path: Path) -> None:
+    good = tmp_path / "ok.yaml"
+    good.write_text("rules:\n  - when: {op: removed}\n    severity: warning\n", encoding="utf-8")
+    assert Policy.load(good).rules[0].when.op == ["removed"]          # one op is a list of one
+    assert Policy.load(None) == Policy()
+    for bad in ("rules: [{severity: fatal}]", "rules: [{when: {opp: added}, severity: info}]",
+                "fail_on: [breaking]\nunknown: 1", "rules: [{match: 'a:x//y', severity: info}]"):
+        (path := tmp_path / "bad.yaml").write_text(bad, encoding="utf-8")
+        with pytest.raises(ValueError):
+            Policy.load(path)
+
+
+@pytest.mark.parametrize("policy, code", [
+    ("", 1),                                                    # built-ins: breaking changes fail
+    ("fail_on: []", 0),                                         # nothing fails
+    ("rules: [{severity: info}]", 0),                           # everything downgraded
+    ("defaults: false\nrules: [{when: {op: added}, severity: breaking}]", 1),
+    ("rules: [{severity: fatal}]", 2),                          # invalid policy: usage error
+])
+def test_check_exit_code(policy: str, code: int, tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from specprism.cli import app
+
+    (path := tmp_path / "policy.yaml").write_text(policy, encoding="utf-8")
+    examples = ROOT / "examples"
+    result = CliRunner().invoke(app, ["check", str(examples / "payments_v1.yaml"),
+                                      str(examples / "payments_v2.yaml"), "--policy", str(path)])
+    assert result.exit_code == code, result.output

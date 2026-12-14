@@ -3,6 +3,16 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- Built-in OpenAPI policy: making a request property, parameter or request
+  body optional was reported as breaking; it is info (callers are not
+  affected). Webhooks are judged by direction: the API writes the request
+  (additions are info) and reads the subscriber's response (a new required
+  field there is breaking, dropping `required` is info).
+
 ## 0.2.0 (2026-12-14)
 
 A rewrite around one canonical tree; see the [README](README.md) and the

@@ -48,4 +48,6 @@ jobs:
         run: uv run ruff check src tests
 
       - name: Docs
-        run: uv run mkdocs build --strict
+        run: |
+          uv run mkdocs build --strict
+          ! grep -rlE -- '--8&lt;--|include-markdown' site   # every include must be rendered

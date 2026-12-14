@@ -1,1 +1,3 @@
---8<-- "../examples/README.md"
+{%
+   include-markdown "../examples/README.md"
+%}

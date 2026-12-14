@@ -312,7 +312,7 @@ specprism knowhow migrate old.knowhow.yaml --a v1.yaml --b v2.yaml -o new.knowho
 
 Nothing here calls a model. Drafting entries with one is a separate,
 experimental, opt-in extra (`pip install 'specprism[ai]'`, then `specprism ai ...`): see
-[Drafting with a model](ai.md).
+[Drafting with a model](docs/ai.md).
 
 `migrate` converts v2 files (dotted paths, `variants[i]`) to v3 selectors;
 with `--a` / `--b` it resolves variant indices and follows refs into the
@@ -447,7 +447,7 @@ Suppressed changes are hidden unless `--show-suppressed`.
 | 1    | `check`: unexplained change or drift at a `fail_on` severity, or a failed `expect`; `diff --exit-code`: anything changed; `knowhow lint`: errors |
 | 2    | usage, configuration, parse or git error                                |
 
-See [CI](ci.md) for a GitHub Actions workflow.
+See [CI](docs/ci.md) for a GitHub Actions workflow.
 
 ## 11. Python API
 

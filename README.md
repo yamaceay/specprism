@@ -25,6 +25,17 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
   checkout, writes Markdown for PR comments and SARIF for code scanning, and
   exits non-zero for CI.
 
+**What it reads today**
+
+| source | how |
+|---|---|
+| OpenAPI 3.0 / 3.1 | every path, operation, parameter, schema and `$ref` |
+| Python | statically (never imported), driven by rules; built-in presets for Pydantic, dataclasses and Typer |
+
+Other code languages (through tree-sitter), protobuf and SQL schemas are
+planned, not yet available. Readers are plugins, so you can add your own:
+see [Architecture and extending](docs/architecture.md#an-extractor).
+
 ## Install
 
 Python 3.11 or newer.
@@ -119,7 +130,8 @@ configuration error.
 ## Status
 
 specprism is young (0.x): the tree, selectors and file formats are settling,
-and may still change between minor versions. Feedback and issues are welcome.
+and may still change between minor versions. Code support is Python only
+for now (see "What it reads today"). Feedback and issues are welcome.
 
 *Experimental:* an optional extra can draft know-how entries and Python
 rules with a language model, checked before anything is kept; nothing above

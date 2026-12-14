@@ -11,6 +11,17 @@ checks that the spec and the code agree with each other.
 openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by know-how? ─▶ how severe? ─▶ ✅ / ❌ + report
 ```
 
+**What it reads today**
+
+| source | how |
+|---|---|
+| OpenAPI 3.0 / 3.1 | every path, operation, parameter, schema and `$ref` |
+| Python | statically (never imported), driven by rules; built-in presets for Pydantic, dataclasses and Typer |
+
+Other code languages (through tree-sitter), protobuf and SQL schemas are
+planned, not yet available. Readers are plugins, so you can add your own:
+see [Architecture and extending](architecture.md#an-extractor).
+
 ## Install
 
 ```bash

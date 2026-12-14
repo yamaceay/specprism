@@ -214,3 +214,16 @@ def test_info_keys_never_collide_with_top_level_keys() -> None:
                             "contact": {"name": "c"}}})
     assert api.attrs == {"openapi": "3.1.0", "x-team": "top", "info.x-team": "info", "info.title": "t",
                          "info.version": "1", "info.contact.name": "c", "doc": "d"}
+
+
+def test_source_keys_starting_with_at_stay_ordinary_attrs() -> None:
+    def schema(**keys: Any) -> dict[str, Any]:
+        api = extract(_spec({"S": {"type": "object", **keys}}))
+        return api.children["schemas"].children["S"].attrs
+
+    assert schema(**{"@context": "https://schema.org", "@kind": "x"}) == {
+        "type": "object", "x-@context": "https://schema.org", "x-@kind": "x"}
+    a, b = (Document.new(extract(_spec({"S": {"@id": v}}))) for v in ("1", "2"))
+    assert [c.attr for c in diff(a, b)] == ["x-@id"]                       # diffed like any other
+    with pytest.raises(ValueError, match="would both be"):
+        schema(**{"@id": "a", "x-@id": "b"})

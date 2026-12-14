@@ -50,7 +50,8 @@ flows; an unused component has none.  Being derived, it is not diffed.
 Attrs
 -----
 Every keyword without a structural role becomes an attr: ``description`` is
-renamed ``doc``; mappings are flattened to dotted keys (``discriminator.propertyName``);
+renamed ``doc``; a keyword starting with ``@`` (JSON-LD's ``@id``) is renamed
+``x-@...``, since ``@`` names are derived attrs; mappings are flattened to dotted keys (``discriminator.propertyName``);
 lists of scalars stay lists; other values become canonical JSON text.  Always
 applied: ``false`` values of keywords whose default is ``false`` are dropped;
 ``type``, ``tags`` and ``requires`` are sorted; ``security`` requirements are
@@ -466,7 +467,7 @@ class _Extractor:
 
         for k, v in body.items():
             if k not in skip:
-                put("doc" if k == "description" else str(k), v)
+                put(_attr_name(str(k), body, sel), v)
         return out
 
     # -- references ---------------------------------------------------------
@@ -538,6 +539,18 @@ class _Extractor:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _attr_name(key: str, body: Mapping[str, Any], sel: Selector) -> str:
+    """The attr name for source keyword *key*: ``description`` is ``doc``; a key starting with ``@``
+    (JSON-LD's ``@id``, ``@context``) becomes ``x-@...``, as ``@`` names are derived attrs."""
+    if key == "description":
+        return "doc"
+    if not key.startswith("@"):
+        return key
+    if (escaped := f"x-{key}") in body:
+        raise ValueError(f"{sel}: keys {key!r} and {escaped!r} would both be attr {escaped!r}")
+    return escaped
+
 
 def _mark_usage(api: Node) -> None:
     """Set ``@used_in`` on every component reachable from an operation (see "Usage")."""

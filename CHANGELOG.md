@@ -3,7 +3,13 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.3.0 (2026-12-15)
+
+**Upgrading:** the extracted tree changed (`info.*` attrs, `@used_in`), so
+re-extract stored baselines (`specprism extract -o baseline.yaml`). Severities
+of some OpenAPI changes changed too (see Fixed); a check that passed may now
+fail on a newly required field in a webhook response, and fewer checks fail
+on loosened requests or one-sided components.
 
 ### Added
 
@@ -15,10 +21,14 @@ while the version is 0.x, minor versions may change formats.
 - Derived attrs: attrs named `@...` are computed by an extractor, not read
   from the source. The diff ignores them unless a diff rule names them, and
   text reports leave them out of the YAML diff; `extract` and policies
-  (`when.context`) still see them.
+  (`when.context`) still see them. OpenAPI keywords starting with `@`
+  (JSON-LD's `@id`) become `x-@...` attrs, so they stay ordinary, diffed
+  attrs.
 
 ### Changed
 
+- Install commands and the CI recipe pin a release tag (`@v0.3.0`), since
+  formats may change between minor versions.
 - OpenAPI: `info` keys are attributes `info.<key>` of the namespace node
   (`info.title`, `info.version`, `info.x-...`) instead of being merged with
   the top-level keys, where an `x-` key present in both silently lost one

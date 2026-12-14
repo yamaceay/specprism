@@ -41,7 +41,7 @@ see [Architecture and extending](docs/architecture.md#an-extractor).
 Python 3.11 or newer.
 
 ```bash
-uv tool install git+https://github.com/yamaceay/specprism    # or: pipx install git+https://...
+uv tool install git+https://github.com/yamaceay/specprism@v0.3.0    # or: pipx install git+https://...
 specprism --help
 ```
 

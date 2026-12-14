@@ -34,17 +34,39 @@ rules:
   - when: {kind: "openapi.*", op: modified, attr: required, attr_old: {required: true}}
     severity: breaking
 
-  # Response-only parts: additions never break readers; dropping "required"
-  # does (kept breaking by the rule above).
+  # Who writes, who reads.  The API writes endpoint responses and webhook
+  # requests (and their parameters); clients read them.  Clients write endpoint
+  # requests and parameters and webhook responses; the API reads them.
+  #
+  # Written by the API: additions and new guarantees never break readers;
+  # dropping "required" does (kept breaking by the rule above).
   - match: "*:endpoints/*/responses/**"
     when: {op: added}
     severity: info
-  - match: "*:webhooks/*/responses/**"
+  - match: "*:endpoints/*/responses/**"
+    when: {op: modified, attr: required, attr_new: {required: true}}
+    severity: info
+  - match: "*:webhooks/*/request/**"
     when: {op: added}
     severity: info
-  - match: "*:endpoints/*/responses/*/headers/*"
+  - match: "*:webhooks/*/request/**"
     when: {op: modified, attr: required, attr_new: {required: true}}
     severity: info
-  - match: "*:endpoints/*/responses/**/properties/*"
+  - match: "*:webhooks/*/parameters/**"
+    when: {op: added}
+    severity: info
+  - match: "*:webhooks/*/parameters/**"
     when: {op: modified, attr: required, attr_new: {required: true}}
+    severity: info
+
+  # Written by clients: dropping "required" only loosens what the API accepts.
+  # (New required parts stay breaking, by the rules above.)
+  - match: "*:endpoints/*/request/**"
+    when: {op: modified, attr: required, attr_old: {required: true}}
+    severity: info
+  - match: "*:endpoints/*/parameters/**"
+    when: {op: modified, attr: required, attr_old: {required: true}}
+    severity: info
+  - match: "*:webhooks/*/responses/**"
+    when: {op: modified, attr: required, attr_old: {required: true}}
     severity: info

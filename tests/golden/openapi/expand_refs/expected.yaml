@@ -54,10 +54,14 @@ api:
           attrs:
             maxLength: 20
             type: string
+            used_in:
+            - output
         Tree:
           kind: openapi.schema
           attrs:
             type: object
+            used_in:
+            - output
           children:
             properties:
               kind: openapi.group

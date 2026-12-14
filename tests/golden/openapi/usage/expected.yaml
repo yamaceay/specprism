@@ -1,0 +1,208 @@
+api:
+  kind: openapi.api
+  attrs:
+    info.title: Usage
+    info.version: '1'
+    openapi: 3.1.0
+  children:
+    endpoints:
+      kind: openapi.group
+      children:
+        POST /orders:
+          kind: openapi.operation
+          children:
+            callbacks:
+              kind: openapi.group
+              children:
+                shipped:
+                  kind: openapi.callback
+                  children:
+                    POST {$request.body#/callback}:
+                      kind: openapi.operation
+                      children:
+                        request:
+                          kind: openapi.request
+                          children:
+                            content:
+                              kind: openapi.group
+                              children:
+                                application/json:
+                                  kind: openapi.media
+                                  children:
+                                    schema:
+                                      kind: openapi.schema
+                                      attrs:
+                                        ref: api:schemas/Shipment
+                        responses:
+                          kind: openapi.group
+                          children:
+                            '200':
+                              kind: openapi.response
+                              attrs:
+                                doc: ok
+            parameters:
+              kind: openapi.group
+              children:
+                header:
+                  kind: openapi.group
+                  children:
+                    idempotency-key:
+                      kind: openapi.parameter
+                      attrs:
+                        ref: api:parameters/Idempotency
+            request:
+              kind: openapi.request
+              children:
+                content:
+                  kind: openapi.group
+                  children:
+                    application/json:
+                      kind: openapi.media
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            ref: api:schemas/OrderInput
+            responses:
+              kind: openapi.group
+              children:
+                '201':
+                  kind: openapi.response
+                  attrs:
+                    ref: api:responses/Created
+    parameters:
+      kind: openapi.group
+      children:
+        Idempotency:
+          kind: openapi.parameter
+          attrs:
+            in: header
+            name: Idempotency-Key
+            used_in:
+            - input
+          children:
+            schema:
+              kind: openapi.schema
+              attrs:
+                type: string
+    responses:
+      kind: openapi.group
+      children:
+        Created:
+          kind: openapi.response
+          attrs:
+            doc: created
+            used_in:
+            - output
+          children:
+            content:
+              kind: openapi.group
+              children:
+                application/json:
+                  kind: openapi.media
+                  children:
+                    schema:
+                      kind: openapi.schema
+                      attrs:
+                        ref: api:schemas/Order
+    schemas:
+      kind: openapi.group
+      children:
+        Ack:
+          kind: openapi.schema
+          attrs:
+            type: object
+            used_in:
+            - input
+        Address:
+          kind: openapi.schema
+          attrs:
+            type: object
+            used_in:
+            - input
+            - output
+        Order:
+          kind: openapi.schema
+          attrs:
+            type: object
+            used_in:
+            - output
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                address:
+                  kind: openapi.property
+                  attrs:
+                    ref: api:schemas/Address
+                parent:
+                  kind: openapi.property
+                  attrs:
+                    ref: api:schemas/Order
+        OrderInput:
+          kind: openapi.schema
+          attrs:
+            type: object
+            used_in:
+            - input
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                address:
+                  kind: openapi.property
+                  attrs:
+                    ref: api:schemas/Address
+        PaidEvent:
+          kind: openapi.schema
+          attrs:
+            type: object
+            used_in:
+            - output
+        Shipment:
+          kind: openapi.schema
+          attrs:
+            type: object
+            used_in:
+            - output
+        Unused:
+          kind: openapi.schema
+          attrs:
+            type: object
+    webhooks:
+      kind: openapi.group
+      children:
+        POST paid:
+          kind: openapi.operation
+          children:
+            request:
+              kind: openapi.request
+              children:
+                content:
+                  kind: openapi.group
+                  children:
+                    application/json:
+                      kind: openapi.media
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            ref: api:schemas/PaidEvent
+            responses:
+              kind: openapi.group
+              children:
+                '200':
+                  kind: openapi.response
+                  attrs:
+                    doc: ok
+                  children:
+                    content:
+                      kind: openapi.group
+                      children:
+                        application/json:
+                          kind: openapi.media
+                          children:
+                            schema:
+                              kind: openapi.schema
+                              attrs:
+                                ref: api:schemas/Ack

@@ -408,7 +408,9 @@ drift_severity: breaking      # where drift findings start
 ```
 
 `when` keys: `op`, `kind` (globs), `attr`, `attr_old`, `attr_new` (attrs of
-the node in A / B; for an added group, of any member), `drift`. Rules apply on top of
+the node in A / B; for an added group, of any member), `context` (an attr of
+the changed node or its nearest ancestor that has it, A and B merged: e.g.
+`context: {used_in: [output]}`), `drift`. Rules apply on top of
 the built-ins and the **last** matching rule wins; anything unmatched is
 `info`. Drift findings start at `drift_severity` and only rules with
 `drift: true` apply to them:
@@ -433,8 +435,13 @@ requests and their parameters) may grow: additions and newly required fields
 → **info**. What clients write (endpoint requests and parameters, webhook
 responses) may loosen: dropping `required` → **info**.
 
-Shared components may serve both requests and responses, so they are judged
-conservatively: both directions stay **breaking**. The `pyrules` built-ins are described in section 6.
+Components (`api:schemas/...`, `api:responses/...`, ...) are judged the same
+way, by the data that refers to them. The extractor marks each component
+with `used_in`: `input` (data the API reads refers to it), `output` (data it
+writes), or both, following references through other components. A
+component used on one side only in both revisions gets that side's rules; one
+used on both sides, or nowhere, stays conservative: both directions are
+**breaking**. The `pyrules` built-ins are described in section 6.
 
 ## 10. Reports and exit codes
 

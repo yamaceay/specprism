@@ -5,6 +5,14 @@ while the version is 0.x, minor versions may change formats.
 
 ## Unreleased
 
+### Added
+
+- Policy rules: `when.context` matches an attr of the changed node or its
+  nearest ancestor that has it, in A and B merged.
+- OpenAPI: components reachable from operations carry `used_in` (`input`,
+  `output` or both: whether data the API reads or writes refers to them,
+  through other components too).
+
 ### Changed
 
 - OpenAPI: `info` keys are attributes `info.<key>` of the namespace node
@@ -14,18 +22,21 @@ while the version is 0.x, minor versions may change formats.
 
 ### Fixed
 
+- Built-in OpenAPI policy, by the direction data flows:
+  - making a request property, parameter or request body optional was
+    breaking; it is info (callers are not affected);
+  - webhooks: the API writes the request (additions are info) and reads the
+    subscriber's response (a new required field is breaking, dropping
+    `required` is info);
+  - components (`$ref` bodies, so most real specs) were always judged
+    conservatively, so the rules above never fired for them; a component
+    used on one side only now gets that side's rules.
 - `--base` / `--head` / `--rev` are passed to git after `--end-of-options`:
   a value such as `--output=file` was read as a git option (and could make
   git write a file).
 - A name that is both a directory (or file) and a git revision is an error
   that says how to choose (`./name` or `name^{commit}`); the path used to
   win silently.
-
-- Built-in OpenAPI policy: making a request property, parameter or request
-  body optional was reported as breaking; it is info (callers are not
-  affected). Webhooks are judged by direction: the API writes the request
-  (additions are info) and reads the subscriber's response (a new required
-  field there is breaking, dropping `required` is info).
 
 ## 0.2.0 (2026-12-14)
 

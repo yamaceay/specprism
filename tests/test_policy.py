@@ -44,8 +44,10 @@ def _api(schemas: dict[str, Any] | None = None, body: dict[str, Any] | None = No
                  components={"schemas": schemas or {}})
 
 
-def _hook(request: dict[str, Any] | None = None, response: dict[str, Any] | None = None) -> Document:
-    return _spec(webhooks={"paid": {"post": _op(request or OBJ, response, None, False)}})
+def _hook(request: dict[str, Any] | None = None, response: dict[str, Any] | None = None,
+          schemas: dict[str, Any] | None = None) -> Document:
+    return _spec(webhooks={"paid": {"post": _op(request or OBJ, response, None, False)}},
+                 components={"schemas": schemas or {}})
 
 
 def _param(required: bool) -> list[Any]:
@@ -61,6 +63,7 @@ OBJ = {"type": "object", "properties": {"a": {"type": "string"}}}
 OBJ_REQ = {"type": "object", "required": ["a"], "properties": {"a": {"type": "string"}}}
 OBJ2 = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}
 OBJ2_REQ = {**OBJ2, "required": ["b"]}
+REF = {"$ref": "#/components/schemas/S"}
 REQ = "api:endpoints/POST ~1x/request/content/application~1json/schema"
 RESP = "api:endpoints/POST ~1x/responses/200/content/application~1json/schema"
 HOOK_REQ = "api:webhooks/POST paid/request/content/application~1json/schema"
@@ -111,6 +114,26 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
     (_hook(response=OBJ), _hook(response=OBJ2_REQ), {f"added {HOOK_RESP}/properties/b": "breaking"}),
     (_hook(response=OBJ), _hook(response=OBJ2), {f"added {HOOK_RESP}/properties/b": "info"}),
     (_hook(response=OBJ_REQ), _hook(response=OBJ), {f"modified {HOOK_RESP}/properties/a required": "info"}),
+    # components, judged by the data that refers to them (used_in)
+    (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"S": OBJ2_REQ}, response=REF),
+     {"added api:schemas/S/properties/b": "info"}),                        # output only
+    (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"S": OBJ_REQ}, response=REF),
+     {"modified api:schemas/S/properties/a required": "info"}),
+    (_api(schemas={"S": OBJ_REQ}, response=REF), _api(schemas={"S": OBJ}, response=REF),
+     {"modified api:schemas/S/properties/a required": "breaking"}),
+    (_api(schemas={"S": OBJ_REQ}, body=REF), _api(schemas={"S": OBJ}, body=REF),
+     {"modified api:schemas/S/properties/a required": "info"}),            # input only
+    (_api(schemas={"S": OBJ}, body=REF), _api(schemas={"S": OBJ2_REQ}, body=REF),
+     {"added api:schemas/S/properties/b": "breaking"}),
+    (_api(schemas={"S": OBJ_REQ}, body=REF, response=REF), _api(schemas={"S": OBJ}, body=REF, response=REF),
+     {"modified api:schemas/S/properties/a required": "breaking"}),        # both
+    (_api(schemas={"S": OBJ_REQ}, response=REF), _api(schemas={"S": OBJ}, body=REF, response=REF),
+     {"modified api:schemas/S/properties/a required": "breaking",          # input in B: both count
+      "modified api:schemas/S used_in": "info", "added api:endpoints/POST ~1x/request": "info"}),
+    (_hook(response=REF, schemas={"S": OBJ}), _hook(response=REF, schemas={"S": OBJ2_REQ}),
+     {"added api:schemas/S/properties/b": "breaking"}),                    # webhook response: input
+    (_hook(response=REF, schemas={"S": OBJ_REQ}), _hook(response=REF, schemas={"S": OBJ}),
+     {"modified api:schemas/S/properties/a required": "info"}),
     # anywhere
     (_api(response=OBJ), _api(response={"type": "object"}), {f"removed {RESP}/properties": "breaking"}),
     (_api(schemas={"S": {"type": "string"}}), _api(schemas={"S": {"type": "integer"}}),
@@ -249,6 +272,26 @@ def test_built_in_rules_come_first_unless_switched_off() -> None:
     assert _severities(a, b, Policy(defaults=False)) == {"modified api:schemas/S type": "info"}
     later = Policy.model_validate({"rules": [{"when": {"attr": "type"}, "severity": "warning"}]})
     assert _severities(a, b, later) == {"modified api:schemas/S type": "warning"}
+
+
+def test_context_reads_the_nearest_node_that_has_the_key_in_a_and_b() -> None:
+    def doc(used_in: Any) -> Document:
+        ns = Node(kind="t.ns", name="t")
+        comp = Node(kind="t.item", name="c", attrs={} if used_in is None else {"used_in": used_in})
+        comp.add(Node(kind="t.item", name="leaf", attrs={"used_in": "ignored-below"}))
+        ns.add(comp)
+        return Document.new(ns)
+
+    change = Change(op="modified", selector="t:c/leaf", kind="t.item", attr="n")
+    out_only = _rules({"when": {"context": {"used_in": ["output"]}}, "severity": "warning"})
+    assert _severity(out_only, change, doc(["output"]), doc(["output"])) == "info"   # leaf's own value wins
+    up = Change(op="modified", selector="t:c", kind="t.item", attr="n")
+    assert _severity(out_only, up, doc(["output"]), doc(["output"])) == "warning"
+    assert _severity(out_only, up, doc(["output"]), doc(["input"])) == "info"       # merged: both
+    assert _severity(out_only, up, doc(None), doc(["output"])) == "warning"          # one side only
+    assert _severity(out_only, up, doc(None), doc(None)) == "info"                   # key nowhere
+    scalar = _rules({"when": {"context": {"used_in": "output"}}, "severity": "warning"})
+    assert _severity(scalar, up, doc("output"), doc(["output"])) == "warning"         # scalar = list of one
 
 
 # ---------------------------------------------------------------------------

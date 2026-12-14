@@ -25,7 +25,7 @@ see [Architecture and extending](architecture.md#an-extractor).
 ## Install
 
 ```bash
-uv tool install git+https://github.com/yamaceay/specprism    # Python 3.11+
+uv tool install git+https://github.com/yamaceay/specprism@v0.3.0    # Python 3.11+
 ```
 
 ## Start here

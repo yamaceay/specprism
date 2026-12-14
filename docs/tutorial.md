@@ -1,1 +1,3 @@
---8<-- "../TUTORIAL.md"
+{%
+   include-markdown "../TUTORIAL.md"
+%}

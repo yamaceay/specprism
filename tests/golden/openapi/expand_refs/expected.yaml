@@ -1,9 +1,9 @@
 api:
   kind: openapi.api
   attrs:
+    info.title: Expand
+    info.version: '1'
     openapi: 3.0.3
-    title: Expand
-    version: '1'
   children:
     endpoints:
       kind: openapi.group

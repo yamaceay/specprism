@@ -1,9 +1,9 @@
 api:
   kind: openapi.api
   attrs:
+    info.title: Strict
+    info.version: '1'
     openapi: 3.1.0
-    title: Strict
-    version: '1'
   children:
     schemas:
       kind: openapi.group

@@ -5,7 +5,21 @@ while the version is 0.x, minor versions may change formats.
 
 ## Unreleased
 
+### Changed
+
+- OpenAPI: `info` keys are attributes `info.<key>` of the namespace node
+  (`info.title`, `info.version`, `info.x-...`) instead of being merged with
+  the top-level keys, where an `x-` key present in both silently lost one
+  value. `info.description` stays `doc`. Re-extract stored baselines.
+
 ### Fixed
+
+- `--base` / `--head` / `--rev` are passed to git after `--end-of-options`:
+  a value such as `--output=file` was read as a git option (and could make
+  git write a file).
+- A name that is both a directory (or file) and a git revision is an error
+  that says how to choose (`./name` or `name^{commit}`); the path used to
+  win silently.
 
 - Built-in OpenAPI policy: making a request property, parameter or request
   body optional was reported as breaking; it is info (callers are not

@@ -3,7 +3,14 @@ gitio.py  -  Read project files from the working tree, a directory or a git revi
 
 A revision is read with ``git show <rev>:./<path>`` and listed with ``git
 ls-tree`` (no checkout), so ``--base origin/main`` works in a dirty tree and in
-CI.  Paths are POSIX and relative to the project root (the directory holding
+CI.  Revisions are always passed after ``--end-of-options``, so a value such as
+``--output=x`` is never read as an option.
+
+:func:`classify` decides what a ``--base`` / ``--head`` value names.  A path
+that is also a git revision is an error rather than a silent choice: write
+``./name`` for the path or ``name^{commit}`` for the revision.
+
+Paths are POSIX and relative to the project root (the directory holding
 ``specprism.yaml``).  A directory is listed without its hidden directories
 and ``__pycache__``.
 
@@ -20,7 +27,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
+
+Ref = Literal["worktree", "directory", "file", "revision"]
 
 
 class Files(Protocol):
@@ -61,10 +70,11 @@ class GitFiles:
         return self.rev
 
     def read(self, path: str) -> str:
-        return self._git("show", f"{self.rev}:./{path}", what=path)
+        return self._git("show", "--end-of-options", f"{self.rev}:./{path}", what=path)
 
     def paths(self) -> list[str]:
-        return sorted(self._git("ls-tree", "-r", "--name-only", self.rev, what=".").splitlines())
+        return sorted(self._git("ls-tree", "-r", "--name-only", "--end-of-options", self.rev,
+                                what=".").splitlines())
 
     def _git(self, *args: str, what: str) -> str:
         run = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, encoding="utf-8")
@@ -73,11 +83,31 @@ class GitFiles:
         return run.stdout
 
 
+def classify(root: Path, ref: str | None) -> Ref:
+    """What *ref* names: the working tree (None), a directory, a file (a stored baseline) or a git
+    revision of the repository at *root*."""
+    if ref is None:
+        return "worktree"
+    path = Path(ref)
+    kind: Ref = "directory" if path.is_dir() else "file" if path.is_file() else "revision"
+    if kind != "revision" and is_revision(root, ref):
+        raise ValueError(f"{ref!r} is both a {kind} and a git revision: "
+                         f"write './{ref}' for the {kind} or '{ref}^{{commit}}' for the revision")
+    return kind
+
+
+def is_revision(root: Path, ref: str) -> bool:
+    run = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "--end-of-options",
+                          f"{ref}^{{commit}}"], capture_output=True)
+    return run.returncode == 0
+
+
 def files_at(root: Path, ref: str | None) -> Files:
     """The working tree (``ref`` None), a directory, or a git revision."""
-    if ref is None:
-        return DirFiles(root)
-    return DirFiles(Path(ref)) if Path(ref).is_dir() else GitFiles(root, ref)
+    kind = classify(root, ref)
+    if kind == "file":
+        raise ValueError(f"{ref!r} is a file, not a directory or a git revision")
+    return DirFiles(root) if ref is None else DirFiles(Path(ref)) if kind == "directory" else GitFiles(root, ref)
 
 
 @cache

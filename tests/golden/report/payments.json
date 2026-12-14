@@ -23,7 +23,7 @@
       "op": "modified",
       "selector": "api",
       "kind": "openapi.api",
-      "attr": "version",
+      "attr": "info.version",
       "old": "1.0.0",
       "new": "2.0.0",
       "status": "unexplained",

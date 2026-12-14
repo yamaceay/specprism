@@ -31,7 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import entry_points, version
 from pathlib import Path
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any, TypeGuard, TypeVar
 
 import typer
 import yaml
@@ -39,7 +39,7 @@ import yaml
 from .core.compare import DiffRule, RenameSettings
 from .core.config import FILENAME, TEMPLATE, Project, Source
 from .core.diff import diff as structural_diff
-from .core.gitio import Files, files_at
+from .core.gitio import Files, classify, files_at
 from .core.ir import Document
 from .core.knowhow import Knowhow, drift, entry_ids, lint, migrate, stale
 from .core.policy import Policy, Verdict, judge
@@ -180,9 +180,13 @@ def _baseline(project: Project, path: Path) -> tuple[Document, dict[str, Any]]:
 
 
 def _load(project: Project, rev: str | None) -> Document:
-    if rev and Path(rev).is_file():
+    if _is_baseline(project, rev):
         return _baseline(project, Path(rev))[0]
     return build(project, files_at(project.root, rev))
+
+
+def _is_baseline(project: Project, rev: str | None) -> TypeGuard[str]:
+    return classify(project.root, rev) == "file"
 
 
 def _single(spec: Path | None, config: Path | None, rev: str | None, tuning: Tuning) -> Project:
@@ -239,7 +243,7 @@ def _ids(paths: list[Path] | None, project: Project, files: Files) -> set[str]:
 
 def _base_ids(paths: list[Path] | None, project: Project, base: str) -> set[str]:
     """Know-how ids at *base*, for ``scope: new`` entries."""
-    if Path(base).is_file():
+    if _is_baseline(project, base):
         return set(_baseline(project, Path(base))[1].get("knowhow", []))
     return _ids(paths, project, files_at(project.root, base))
 
@@ -261,7 +265,7 @@ def extract(spec: Spec = None, config: Config = None, rev: Rev = None, output: O
     """Extract the canonical tree and print it as YAML; the output can serve as a stored baseline."""
     project = _single(spec, config, rev, Tuning(expand_refs=expand_refs, flatten_allof=flatten_allof))
     header: dict[str, Any] = {"fingerprint": fingerprint(project)}
-    if not (rev and Path(rev).is_file()) and (ids := _ids(None, project, files_at(project.root, rev))):
+    if not _is_baseline(project, rev) and (ids := _ids(None, project, files_at(project.root, rev))):
         header["knowhow"] = sorted(ids)
     write(dump(_load(project, rev), with_source=with_source, header=header), output)
 

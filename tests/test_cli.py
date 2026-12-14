@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from specprism.cli import app
 from specprism.core.config import Project
+from specprism.core.gitio import classify
 
 ROOT = Path(__file__).parent.parent
 EX = ROOT / "examples"
@@ -27,6 +28,13 @@ def run(*args: str, code: int = 0) -> str:
     result = runner.invoke(app, list(args))
     assert result.exit_code == code, result.output
     return result.stdout
+
+
+def fail(*args: str) -> str:
+    """Run a command that must exit with 2; return its error output."""
+    result = runner.invoke(app, list(args))
+    assert result.exit_code == 2, result.output
+    return result.stderr
 
 
 # ---------------------------------------------------------------------------
@@ -155,6 +163,26 @@ def test_project_check_against_revisions(repo: Path) -> None:
     assert run("extract", "--rev", "HEAD").startswith("$specprism:\n  fingerprint: ")
     assert "version: 1.0.0" in run("show", "api", "--rev", "HEAD")
     assert run("knowhow", "stale", "--base", "HEAD") == ""
+
+
+def test_revision_is_never_read_as_a_git_option(repo: Path) -> None:
+    # read as an option, `git show --output=o:./spec/openapi.yaml` would write that file
+    (repo / "o:." / "spec").mkdir(parents=True)
+    for args in (["check", "--base=--output=o"], ["check", "--head=--output=o"], ["extract", "--rev=--output=o"]):
+        assert "error:" in fail(*args)
+    assert not (repo / "o:." / "spec" / "openapi.yaml").exists()
+
+
+def test_a_name_that_is_both_a_directory_and_a_revision_must_be_disambiguated(repo: Path) -> None:
+    subprocess.run(["git", "branch", "v1"], cwd=repo, check=True)
+    (repo / "v1/spec").mkdir(parents=True)
+    shutil.copy(V1, repo / "v1/spec/openapi.yaml")
+    message = fail("check", "--base", "v1")
+    assert "both a directory and a git revision" in message and "./v1" in message and "v1^{commit}" in message
+    run("check", "--base", "./v1")                                  # the directory
+    run("check", "--base", "v1^{commit}")                           # the branch
+    assert classify(repo, None) == "worktree" and classify(repo, "HEAD") == "revision"
+    assert classify(repo, "./v1") == "directory" and classify(repo, "specprism.yaml") == "file"
 
 
 def test_project_lint_resolves_in_both_revisions(repo: Path) -> None:

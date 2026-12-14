@@ -25,7 +25,7 @@ def _kh(*entries: dict[str, Any]) -> Knowhow:
 
 
 def _doc(version: str = "1", **children: Node) -> Document:
-    return Document.new(Node(kind="openapi.api", name="api", attrs={"version": version},
+    return Document.new(Node(kind="openapi.api", name="api", attrs={"info.version": version},
                              children=children))
 
 

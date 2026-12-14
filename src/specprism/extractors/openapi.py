@@ -102,7 +102,7 @@ GROUP = "openapi.group"
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 COMPONENTS = ("schemas", "parameters", "requestBodies", "responses", "headers",
               "securitySchemes", "examples", "links")
-TOP_LEVEL = frozenset({"info", "paths", "webhooks", "components", "tags"})
+TOP_LEVEL = frozenset({"paths", "webhooks", "components", "tags"})
 
 SUBSCHEMA = frozenset({"items", "additionalItems", "additionalProperties", "not", "if", "then",
                        "else", "contains", "propertyNames", "unevaluatedItems",
@@ -271,10 +271,10 @@ class _Extractor:
 
     def api(self) -> Node:
         spec, sel = self.spec, Selector(self.ns)
-        info = spec.get("info")
-        node = Node(kind="openapi.api", name=self.ns, source=self._source(spec),
-                    attrs=self._attrs({**(info if isinstance(info, dict) else {}), **spec},
-                                      sel, TOP_LEVEL))
+        attrs = self._attrs(spec, sel, TOP_LEVEL)          # info.* apart from top-level keys
+        if "info.description" in attrs:
+            attrs["doc"] = attrs.pop("info.description")
+        node = Node(kind="openapi.api", name=self.ns, source=self._source(spec), attrs=attrs)
         components = spec.get("components") or {}
         for key, build in self._components.items():
             _add(node, self._group(build)(key, components.get(key), sel.child(key)))

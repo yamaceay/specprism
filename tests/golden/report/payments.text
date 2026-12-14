@@ -1,14 +1,14 @@
 --- v1
 +++ v2
-@@ -4,7 +4,7 @@
+@@ -2,7 +2,7 @@
+   kind: openapi.api
+   attrs:
+     info.title: Payments API
+-    info.version: 1.0.0
++    info.version: 2.0.0
      openapi: 3.0.3
      servers: '[{"url": "/v1"}]'
-     title: Payments API
--    version: 1.0.0
-+    version: 2.0.0
    children:
-     endpoints:
-       kind: openapi.group
 @@ -69,6 +69,78 @@
      schemas:
        kind: openapi.group

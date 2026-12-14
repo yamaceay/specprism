@@ -14,6 +14,8 @@ policy.py  -  Severity per change, and the verdict that drives the exit code.
           attr_old: {required: true}            # attrs of the node in A
           attr_new: {required: true}            # attrs of the node in B (for a group:
                                                 #   of any member it holds)
+          context: {used_in: [output]}          # attrs of the node or its nearest ancestor
+                                                #   that has them, in A and B together
           drift: false                          # true: the rule is for drift findings
         severity: breaking                      # info | warning | breaking
     fail_on: [breaking]
@@ -24,7 +26,15 @@ matching rule wins, as in :mod:`.compare`; a change no rule matches is
 ``info``.  Drift findings (:func:`.knowhow.drift`) start at
 ``drift_severity`` instead, and only rules with ``drift: true`` apply to
 them; for them ``attr_old`` and ``attr_new`` both read B, where both sides
-live.  Built-in rules only name their own kinds (``openapi.*``), so they
+live.
+
+``context`` describes where a change happens rather than the changed node:
+for each key, the value is read from the nearest node, starting at the
+changed one, that has the key, in A and in B, and the values of both sides
+are merged (lists as sets).  The condition holds when the merged value equals
+the given one, so ``context: {used_in: [output]}`` matches a change inside a
+component that only output data refers to in both revisions.  Built-in rules
+only name their own kinds (``openapi.*``), so they
 are namespace-independent and can always be loaded.
 
 Verdict: a change fails the check when its know-how status is
@@ -69,6 +79,7 @@ class When(BaseModel):
     attr: Many | None = None
     attr_old: dict[str, AttrValue] = {}
     attr_new: dict[str, AttrValue] = {}
+    context: dict[str, AttrValue] = {}
     drift: bool = False
 
 
@@ -149,7 +160,27 @@ def _applies(rule: Rule, change: Change, a: Document, b: Document) -> bool:
     old = change.old if change.op == "renamed" else change.selector
     if w.attr_old and not _has(a.get(old), w.attr_old):
         return False
-    return not (w.attr_new and (change.op == "removed" or not _has(b.get(change.selector), w.attr_new)))
+    if w.attr_new and (change.op == "removed" or not _has(b.get(change.selector), w.attr_new)):
+        return False
+    return all(_context(key, a, old, b, change.selector) == _as_set(v) for key, v in w.context.items())
+
+
+def _context(key: str, a: Document, sel_a: str, b: Document, sel_b: str) -> set[AttrValue] | None:
+    """*key* from the nearest node (or ancestor) that has it, in A and B merged; None if neither has it."""
+    found = [v for doc, sel in ((a, sel_a), (b, sel_b)) if (v := _nearest(doc, sel, key)) is not None]
+    return set().union(*map(_as_set, found)) if found else None
+
+
+def _nearest(doc: Document, sel: str, key: str) -> AttrValue:
+    for anc in parse(sel).ancestors():
+        node = doc.get(anc)
+        if node is not None and key in node.attrs:
+            return node.attrs[key]
+    return None
+
+
+def _as_set(v: AttrValue) -> set[AttrValue]:
+    return set(v) if isinstance(v, list) else {v}
 
 
 # ---------------------------------------------------------------------------

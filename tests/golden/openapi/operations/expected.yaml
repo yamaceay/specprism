@@ -401,6 +401,8 @@ api:
           attrs:
             in: query
             name: limit
+            used_in:
+            - input
           children:
             schema:
               kind: openapi.schema
@@ -414,6 +416,8 @@ api:
           kind: openapi.request
           attrs:
             required: true
+            used_in:
+            - input
           children:
             content:
               kind: openapi.group
@@ -432,6 +436,8 @@ api:
           kind: openapi.response
           attrs:
             doc: Not found
+            used_in:
+            - output
     schemas:
       kind: openapi.group
       children:
@@ -439,6 +445,9 @@ api:
           kind: openapi.schema
           attrs:
             type: object
+            used_in:
+            - input
+            - output
           children:
             properties:
               kind: openapi.group

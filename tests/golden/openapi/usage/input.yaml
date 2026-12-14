@@ -1,0 +1,62 @@
+# used_in: which components input data (the API reads) and output data (the API writes) refer to
+openapi: 3.1.0
+info: {title: Usage, version: "1"}
+paths:
+  /orders:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/OrderInput"}
+      responses:
+        "201":
+          $ref: "#/components/responses/Created"
+      callbacks:
+        shipped:
+          "{$request.body#/callback}":
+            post:                                   # the API calls the client: request is output
+              requestBody:
+                content:
+                  application/json:
+                    schema: {$ref: "#/components/schemas/Shipment"}
+              responses:
+                "200": {description: ok}
+webhooks:
+  paid:
+    post:                                           # the API calls the subscriber
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PaidEvent"}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Ack"}
+components:
+  parameters:
+    Idempotency: {name: Idempotency-Key, in: header, schema: {type: string}}
+  responses:
+    Created:
+      description: created
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Order"}
+  schemas:
+    OrderInput:                                     # input only
+      type: object
+      properties:
+        address: {$ref: "#/components/schemas/Address"}
+    Order:                                          # output only (through a response component)
+      type: object
+      properties:
+        address: {$ref: "#/components/schemas/Address"}
+        parent: {$ref: "#/components/schemas/Order"}  # recursion
+    Address: {type: object}                         # both, through OrderInput and Order
+    Shipment: {type: object}                        # output: callback request
+    PaidEvent: {type: object}                       # output: webhook request
+    Ack: {type: object}                             # input: webhook response
+    Unused: {type: object}                          # no used_in

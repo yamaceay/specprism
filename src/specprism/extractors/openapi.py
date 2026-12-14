@@ -11,6 +11,7 @@ Layout (namespace ``api`` by default; ``kind`` on the right)::
         oneOf|anyOf|allOf/<variant>         openapi.schema     see "Variants"
         prefixItems/[i]                     openapi.schema     (ordered)
       parameters|requestBodies|responses|headers|securitySchemes|examples|links/<Name>
+                                                               used_in: see "Usage"
       endpoints/<METHOD> <path>             openapi.operation
         parameters/<in>/<name>              openapi.parameter  path-level parameters merged in
           schema | content/<media type>
@@ -33,6 +34,16 @@ A ``$ref`` to ``#/components/<type>/<name>`` (types above) becomes
 change to a shared schema is reported once.  ``$ref`` siblings are kept.
 Other local refs (path items, callbacks, deep pointers) are inlined.  A ref
 that cannot be resolved, or that would recurse, is kept as ``attrs["$ref"]``.
+
+Usage
+-----
+Each component reachable from an operation gets ``used_in``: ``input`` if
+data the API *reads* refers to it, ``output`` if data the API *writes* does,
+or both.  The API reads endpoint requests and parameters and the responses
+to its webhooks and callbacks; it writes endpoint responses and webhook and
+callback requests and parameters.  References are followed through other
+components.  Policies use it (``when.context``) to judge a shared component
+by the direction its data flows; an unused component has no ``used_in``.
 
 Attrs
 -----
@@ -215,7 +226,9 @@ def load_spec(path: str | Path) -> dict[str, Any]:
 
 def extract(spec: Mapping[str, Any], config: OpenAPIConfig | None = None, file: str = "") -> Node:
     """Return the namespace node for an already-loaded OpenAPI document read from *file*."""
-    return _Extractor(spec, config or OpenAPIConfig(), file).api()
+    api = _Extractor(spec, config or OpenAPIConfig(), file).api()
+    _mark_usage(api)
+    return api
 
 
 def extract_file(path: str | Path, config: OpenAPIConfig | None = None) -> Document:
@@ -523,6 +536,41 @@ class _Extractor:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _mark_usage(api: Node) -> None:
+    """Set ``used_in`` on every component reachable from an operation (see "Usage")."""
+    components = {str(Selector(api.name, (group, name))): node
+                  for group in COMPONENTS if (g := api.children.get(group))
+                  for name, node in g.children.items()}
+    used: dict[str, set[str]] = {}
+
+    def follow(node: Node, direction: str) -> None:
+        target = node.attrs.get("ref")
+        if isinstance(target, str) and target in components and direction not in used.setdefault(target, set()):
+            used[target].add(direction)
+            follow(components[target], direction)
+        for child in node.children.values():
+            follow(child, direction)
+
+    def operation(op: Node, outgoing: bool) -> None:
+        """*outgoing*: a webhook or callback, where the API sends the request."""
+        sent, received = ("output", "input") if outgoing else ("input", "output")
+        for name, child in op.children.items():
+            if name in ("request", "parameters"):
+                follow(child, sent)
+            elif name == "responses":
+                follow(child, received)
+            elif name == "callbacks":
+                for callback in child.children.values():
+                    for inner in callback.children.values():
+                        operation(inner, not outgoing)
+
+    for group, outgoing in (("endpoints", False), ("webhooks", True)):
+        for op in api.children[group].children.values() if group in api.children else ():
+            operation(op, outgoing)
+    for target, directions in used.items():
+        components[target].attrs["used_in"] = sorted(directions)
+
 
 def _add(parent: Node, child: Node) -> None:
     """Attach *child* unless it is an empty group."""

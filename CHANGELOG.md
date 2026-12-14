@@ -3,13 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## 0.3.0 (2026-12-15)
-
-**Upgrading:** the extracted tree changed (`info.*` attrs, `@used_in`), so
-re-extract stored baselines (`specprism extract -o baseline.yaml`). Severities
-of some OpenAPI changes changed too (see Fixed); a check that passed may now
-fail on a newly required field in a webhook response, and fewer checks fail
-on loosened requests or one-sided components.
+## Unreleased
 
 ### Added
 
@@ -27,8 +21,6 @@ on loosened requests or one-sided components.
 
 ### Changed
 
-- Install commands and the CI recipe pin a release tag (`@v0.3.0`), since
-  formats may change between minor versions.
 - OpenAPI: `info` keys are attributes `info.<key>` of the namespace node
   (`info.title`, `info.version`, `info.x-...`) instead of being merged with
   the top-level keys, where an `x-` key present in both silently lost one

@@ -43,7 +43,13 @@ src/specprism/
     gitio.py          Files: read sources from the working tree, a directory or a git revision
     compare.py        diff settings: comparators, profiles, rename detection
     diff.py           diff(A, B) -> list[Change]
-    knowhow.py        know-how files, explain(), drift(), lint
+    knowhow/          know-how (import everything from specprism.core.knowhow)
+      model.py        the file format: entries, validation, loading, scope
+      match.py        explain(change) -> explained / suppressed / unexplained; expect, stale
+      link.py         selectors with {name} captures
+      drift.py        drift(knowhow, doc): spec <-> code disagreements
+      lint.py         static checks
+      migrate.py      know-how v2 -> v3
     typemap.py        type equivalence for drift checks (OpenAPI <-> Python)
     policy.py         severities, judge() -> Verdict
     report.py         text, changes, json, md, sarif

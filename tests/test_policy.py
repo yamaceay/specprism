@@ -15,6 +15,7 @@ from specprism.core.ir import Document, Node
 from specprism.core.knowhow import Knowhow
 from specprism.core.policy import Policy, Verdict, judge
 from specprism.core.report import render
+from specprism.core.serialize import dump
 from specprism.extractors.openapi import extract
 
 ROOT = Path(__file__).parent.parent
@@ -129,7 +130,7 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
      {"modified api:schemas/S/properties/a required": "breaking"}),        # both
     (_api(schemas={"S": OBJ_REQ}, response=REF), _api(schemas={"S": OBJ}, body=REF, response=REF),
      {"modified api:schemas/S/properties/a required": "breaking",          # input in B: both count
-      "modified api:schemas/S used_in": "info", "added api:endpoints/POST ~1x/request": "info"}),
+      "added api:endpoints/POST ~1x/request": "info"}),                   # (@used_in is derived: not diffed)
     (_hook(response=REF, schemas={"S": OBJ}), _hook(response=REF, schemas={"S": OBJ2_REQ}),
      {"added api:schemas/S/properties/b": "breaking"}),                    # webhook response: input
     (_hook(response=REF, schemas={"S": OBJ_REQ}), _hook(response=REF, schemas={"S": OBJ}),
@@ -383,3 +384,11 @@ def test_check_exit_code(policy: str, code: int, tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["check", str(examples / "payments_v1.yaml"),
                                       str(examples / "payments_v2.yaml"), "--policy", str(path)])
     assert result.exit_code == code, result.output
+
+
+def test_text_report_leaves_derived_attrs_out_of_the_yaml_diff() -> None:
+    a = _api(schemas={"S": OBJ}, response=REF)
+    b = _api(schemas={"S": OBJ}, body=REF, response=REF)          # S gains a use: @used_in changes
+    text = render("text", judge(diff(a, b), a, b), a, b)
+    assert "@used_in" not in text and "request:" in text
+    assert "@used_in" in dump(b)                                   # extract output still shows it

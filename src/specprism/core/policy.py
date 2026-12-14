@@ -14,7 +14,7 @@ policy.py  -  Severity per change, and the verdict that drives the exit code.
           attr_old: {required: true}            # attrs of the node in A
           attr_new: {required: true}            # attrs of the node in B (for a group:
                                                 #   of any member it holds)
-          context: {used_in: [output]}          # attrs of the node or its nearest ancestor
+          context: {"@used_in": [output]}       # attrs of the node or its nearest ancestor
                                                 #   that has them, in A and B together
           drift: false                          # true: the rule is for drift findings
         severity: breaking                      # info | warning | breaking
@@ -32,7 +32,7 @@ live.
 for each key, the value is read from the nearest node, starting at the
 changed one, that has the key, in A and in B, and the values of both sides
 are merged (lists as sets).  The condition holds when the merged value equals
-the given one, so ``context: {used_in: [output]}`` matches a change inside a
+the given one, so ``context: {"@used_in": [output]}`` matches a change inside a
 component that only output data refers to in both revisions.  Built-in rules
 only name their own kinds (``openapi.*``), so they
 are namespace-independent and can always be loaded.

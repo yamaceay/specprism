@@ -58,5 +58,13 @@ components:
     Address: {type: object}                         # both, through OrderInput and Order
     Shipment: {type: object}                        # output: callback request
     PaidEvent: {type: object}                       # output: webhook request
-    Ack: {type: object}                             # input: webhook response
+    Ack:                                            # input: webhook response
+      type: object
+      discriminator:
+        propertyName: kind
+        mapping:
+          ok: "#/components/schemas/AckOk"           # reachable only through the mapping
+          retry: AckRetry                            # a bare schema name
+    AckOk: {type: object}                           # input, through Ack's mapping
+    AckRetry: {type: object}                        # input, through Ack's mapping
     Unused: {type: object}                          # no used_in

@@ -108,7 +108,10 @@ the baseline after changing them.
 
 Every extractor produces nodes with a `kind`, a `name` (unique among
 siblings), comparable `attrs`, and `children`. Long prose lives in
-`attrs.doc`.
+`attrs.doc`. Attrs named `@...` are **derived**: computed by the extractor,
+not written in the source (such as `@used_in`, section 9). They appear in
+`extract` output and policies can read them, but the diff ignores them
+unless a diff rule names them (`attrs: ["@used_in"], compare: set`).
 
 A **selector** addresses one node: `<namespace>:<seg>/<seg>/...`. Inside a
 segment `~` is written `~0` and `/` is written `~1`:
@@ -410,7 +413,7 @@ drift_severity: breaking      # where drift findings start
 `when` keys: `op`, `kind` (globs), `attr`, `attr_old`, `attr_new` (attrs of
 the node in A / B; for an added group, of any member), `context` (an attr of
 the changed node or its nearest ancestor that has it, A and B merged: e.g.
-`context: {used_in: [output]}`), `drift`. Rules apply on top of
+`context: {"@used_in": [output]}`; quote `@` names in YAML), `drift`. Rules apply on top of
 the built-ins and the **last** matching rule wins; anything unmatched is
 `info`. Drift findings start at `drift_severity` and only rules with
 `drift: true` apply to them:
@@ -437,8 +440,10 @@ responses) may loosen: dropping `required` → **info**.
 
 Components (`api:schemas/...`, `api:responses/...`, ...) are judged the same
 way, by the data that refers to them. The extractor marks each component
-with `used_in`: `input` (data the API reads refers to it), `output` (data it
-writes), or both, following references through other components. A
+with the derived attr `@used_in`: `input` (data the API reads refers to it),
+`output` (data it writes), or both, following references (`$ref`s and
+discriminator mappings) through other components. A component gaining a new
+user is not itself reported as a change. A
 component used on one side only in both revisions gets that side's rules; one
 used on both sides, or nowhere, stays conservative: both directions are
 **breaking**. The `pyrules` built-ins are described in section 6.

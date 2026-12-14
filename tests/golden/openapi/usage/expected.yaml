@@ -76,10 +76,10 @@ api:
         Idempotency:
           kind: openapi.parameter
           attrs:
+            '@used_in':
+            - input
             in: header
             name: Idempotency-Key
-            used_in:
-            - input
           children:
             schema:
               kind: openapi.schema
@@ -91,9 +91,9 @@ api:
         Created:
           kind: openapi.response
           attrs:
-            doc: created
-            used_in:
+            '@used_in':
             - output
+            doc: created
           children:
             content:
               kind: openapi.group
@@ -111,22 +111,37 @@ api:
         Ack:
           kind: openapi.schema
           attrs:
-            type: object
-            used_in:
+            '@used_in':
             - input
+            discriminator.mapping.ok: '#/components/schemas/AckOk'
+            discriminator.mapping.retry: AckRetry
+            discriminator.propertyName: kind
+            type: object
+        AckOk:
+          kind: openapi.schema
+          attrs:
+            '@used_in':
+            - input
+            type: object
+        AckRetry:
+          kind: openapi.schema
+          attrs:
+            '@used_in':
+            - input
+            type: object
         Address:
           kind: openapi.schema
           attrs:
-            type: object
-            used_in:
+            '@used_in':
             - input
             - output
+            type: object
         Order:
           kind: openapi.schema
           attrs:
-            type: object
-            used_in:
+            '@used_in':
             - output
+            type: object
           children:
             properties:
               kind: openapi.group
@@ -142,9 +157,9 @@ api:
         OrderInput:
           kind: openapi.schema
           attrs:
-            type: object
-            used_in:
+            '@used_in':
             - input
+            type: object
           children:
             properties:
               kind: openapi.group
@@ -156,15 +171,15 @@ api:
         PaidEvent:
           kind: openapi.schema
           attrs:
-            type: object
-            used_in:
+            '@used_in':
             - output
+            type: object
         Shipment:
           kind: openapi.schema
           attrs:
-            type: object
-            used_in:
+            '@used_in':
             - output
+            type: object
         Unused:
           kind: openapi.schema
           attrs:

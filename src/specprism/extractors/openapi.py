@@ -11,7 +11,7 @@ Layout (namespace ``api`` by default; ``kind`` on the right)::
         oneOf|anyOf|allOf/<variant>         openapi.schema     see "Variants"
         prefixItems/[i]                     openapi.schema     (ordered)
       parameters|requestBodies|responses|headers|securitySchemes|examples|links/<Name>
-                                                               used_in: see "Usage"
+                                                               @used_in: see "Usage"
       endpoints/<METHOD> <path>             openapi.operation
         parameters/<in>/<name>              openapi.parameter  path-level parameters merged in
           schema | content/<media type>
@@ -37,13 +37,15 @@ that cannot be resolved, or that would recurse, is kept as ``attrs["$ref"]``.
 
 Usage
 -----
-Each component reachable from an operation gets ``used_in``: ``input`` if
-data the API *reads* refers to it, ``output`` if data the API *writes* does,
-or both.  The API reads endpoint requests and parameters and the responses
-to its webhooks and callbacks; it writes endpoint responses and webhook and
-callback requests and parameters.  References are followed through other
-components.  Policies use it (``when.context``) to judge a shared component
-by the direction its data flows; an unused component has no ``used_in``.
+Each component reachable from an operation gets the derived attr
+``@used_in``: ``input`` if data the API *reads* refers to it, ``output`` if
+data the API *writes* does, or both.  The API reads endpoint requests and
+parameters and the responses to its webhooks and callbacks; it writes
+endpoint responses and webhook and callback requests and parameters.
+References (``ref`` attrs and ``discriminator.mapping`` values, as pointers
+or bare schema names) are followed through other components.  Policies use
+it (``when.context``) to judge a shared component by the direction its data
+flows; an unused component has none.  Being derived, it is not diffed.
 
 Attrs
 -----
@@ -538,17 +540,27 @@ class _Extractor:
 # ---------------------------------------------------------------------------
 
 def _mark_usage(api: Node) -> None:
-    """Set ``used_in`` on every component reachable from an operation (see "Usage")."""
+    """Set ``@used_in`` on every component reachable from an operation (see "Usage")."""
     components = {str(Selector(api.name, (group, name))): node
                   for group in COMPONENTS if (g := api.children.get(group))
                   for name, node in g.children.items()}
     used: dict[str, set[str]] = {}
 
+    def targets(node: Node) -> Iterator[str]:
+        """Components *node* refers to: its ``ref`` and its discriminator mapping."""
+        if isinstance(ref := node.attrs.get("ref"), str):
+            yield ref
+        for key, value in node.attrs.items():
+            if key.startswith("discriminator.mapping.") and isinstance(value, str):
+                segs = _segments(value) if value.startswith("#") else ["components", "schemas", value]
+                if segs and len(segs) == 3 and segs[:2] == ["components", "schemas"]:
+                    yield str(Selector(api.name, ("schemas", segs[2])))
+
     def follow(node: Node, direction: str) -> None:
-        target = node.attrs.get("ref")
-        if isinstance(target, str) and target in components and direction not in used.setdefault(target, set()):
-            used[target].add(direction)
-            follow(components[target], direction)
+        for target in targets(node):
+            if target in components and direction not in used.setdefault(target, set()):
+                used[target].add(direction)
+                follow(components[target], direction)
         for child in node.children.values():
             follow(child, direction)
 
@@ -569,7 +581,7 @@ def _mark_usage(api: Node) -> None:
         for op in api.children[group].children.values() if group in api.children else ():
             operation(op, outgoing)
     for target, directions in used.items():
-        components[target].attrs["used_in"] = sorted(directions)
+        components[target].attrs["@used_in"] = sorted(directions)
 
 
 def _add(parent: Node, child: Node) -> None:

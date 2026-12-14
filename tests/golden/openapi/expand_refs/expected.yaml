@@ -52,16 +52,16 @@ api:
         Label:
           kind: openapi.schema
           attrs:
+            '@used_in':
+            - output
             maxLength: 20
             type: string
-            used_in:
-            - output
         Tree:
           kind: openapi.schema
           attrs:
-            type: object
-            used_in:
+            '@used_in':
             - output
+            type: object
           children:
             properties:
               kind: openapi.group

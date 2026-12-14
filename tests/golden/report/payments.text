@@ -1,0 +1,203 @@
+--- v1
++++ v2
+@@ -4,7 +4,7 @@
+     openapi: 3.0.3
+     servers: '[{"url": "/v1"}]'
+     title: Payments API
+-    version: 1.0.0
++    version: 2.0.0
+   children:
+     endpoints:
+       kind: openapi.group
+@@ -69,6 +69,78 @@
+     schemas:
+       kind: openapi.group
+       children:
++        BankTransfer:
++          kind: openapi.schema
++          attrs:
++            doc: Bank transfer payment method (SEPA or wire).
++            type: object
++          children:
++            properties:
++              kind: openapi.group
++              children:
++                account_holder:
++                  kind: openapi.property
++                  attrs:
++                    doc: Legal name of the account holder.
++                    type: string
++                bic:
++                  kind: openapi.property
++                  attrs:
++                    doc: Bank Identifier Code (SWIFT). Required for international transfers.
++                    type: string
++                iban:
++                  kind: openapi.property
++                  attrs:
++                    doc: International Bank Account Number.
++                    required: true
++                    type: string
++        CardPayment:
++          kind: openapi.schema
++          attrs:
++            doc: Credit or debit card payment method.
++            type: object
++          children:
++            properties:
++              kind: openapi.group
++              children:
++                card_expiry:
++                  kind: openapi.property
++                  attrs:
++                    doc: Expiry date in MM/YY format.
++                    required: true
++                    type: string
++                card_number:
++                  kind: openapi.property
++                  attrs:
++                    doc: 16-digit card number (PCI-masked in responses).
++                    required: true
++                    type: string
++                cardholder_name:
++                  kind: openapi.property
++                  attrs:
++                    doc: Name as it appears on the card. Optional.
++                    type: string
++        DigitalWallet:
++          kind: openapi.schema
++          attrs:
++            doc: Digital wallet payment method (e.g. PayPal, Apple Pay).
++            type: object
++          children:
++            properties:
++              kind: openapi.group
++              children:
++                provider:
++                  kind: openapi.property
++                  attrs:
++                    doc: Wallet provider identifier.
++                    required: true
++                    type: string
++                wallet_id:
++                  kind: openapi.property
++                  attrs:
++                    doc: Provider-assigned wallet identifier.
++                    required: true
++                    type: string
+         InternalAuditEntry:
+           kind: openapi.schema
+           attrs:
+@@ -78,6 +150,14 @@
+             properties:
+               kind: openapi.group
+               children:
++                gateway_trace:
++                  kind: openapi.property
++                  attrs:
++                    type: string
++                latency_ms:
++                  kind: openapi.property
++                  attrs:
++                    type: integer
+                 processor_id:
+                   kind: openapi.property
+                   attrs:
+@@ -98,7 +178,8 @@
+                 amount:
+                   kind: openapi.property
+                   attrs:
+-                    doc: Decimal amount. Must be positive.
++                    doc: Decimal amount. Must be greater than zero.
++                    minimum: 0.01
+                     required: true
+                     type: number
+                 currency:
+@@ -127,6 +208,12 @@
+                     doc: ISO 8601 timestamp.
+                     required: true
+                     type: string
++                failure_reason:
++                  kind: openapi.property
++                  attrs:
++                    doc: Human-readable reason when state is failed or disputed.
++                    nullable: true
++                    type: string
+                 id:
+                   kind: openapi.property
+                   attrs:
+@@ -138,50 +225,43 @@
+                   attrs:
+                     ref: api:schemas/PaymentMethod
+                     required: true
+-                status:
+-                  kind: openapi.property
+-                  attrs:
++                state:
++                  kind: openapi.property
++                  attrs:
++                    doc: Renamed from status in v1. Same lifecycle semantics.
+                     ref: api:schemas/PaymentStatus
+                     required: true
+         PaymentMethod:
+           kind: openapi.schema
+           attrs:
+-            doc: 'Payment method details. Either card fields (card_number, card_expiry) or bank fields
+-              (iban, bic) must be provided, not both. This mutual exclusion is not enforced by the schema
+-              in v1.
++            doc: 'Payment method. Exactly one format must be provided per payment. Replaces the v1 merged-fields
++              object.
+ 
+               '
+-            type: object
+-          children:
+-            properties:
+-              kind: openapi.group
+-              children:
+-                bic:
+-                  kind: openapi.property
+-                  attrs:
+-                    doc: Bank Identifier Code (SWIFT).
+-                    type: string
+-                card_expiry:
+-                  kind: openapi.property
+-                  attrs:
+-                    doc: Expiry date in MM/YY format.
+-                    type: string
+-                card_number:
+-                  kind: openapi.property
+-                  attrs:
+-                    doc: 16-digit card number (PCI-masked in responses).
+-                    type: string
+-                iban:
+-                  kind: openapi.property
+-                  attrs:
+-                    doc: International Bank Account Number.
+-                    type: string
++          children:
++            oneOf:
++              kind: openapi.group
++              children:
++                BankTransfer:
++                  kind: openapi.schema
++                  attrs:
++                    ref: api:schemas/BankTransfer
++                CardPayment:
++                  kind: openapi.schema
++                  attrs:
++                    ref: api:schemas/CardPayment
++                DigitalWallet:
++                  kind: openapi.schema
++                  attrs:
++                    ref: api:schemas/DigitalWallet
+         PaymentStatus:
+           kind: openapi.schema
+           attrs:
+             doc: Lifecycle state of a payment.
+             enum:
+             - completed
++            - disputed
+             - failed
+             - pending
+             - processing
++            - refunded

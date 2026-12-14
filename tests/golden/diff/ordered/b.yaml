@@ -1,0 +1,15 @@
+code:
+  kind: pyrules.namespace
+  children:
+    functions:
+      kind: group
+      children:
+        app.api.create_payment:
+          kind: py.function
+          ordered: true
+          children:
+            customer: {kind: py.param, attrs: {kind: pos, annotation: str}}
+            currency: {kind: py.param, attrs: {kind: pos, annotation: str}}
+            amount: {kind: py.param, attrs: {kind: pos, annotation: int}}
+            idempotency_key: {kind: py.param, attrs: {kind: kw, annotation: str, default: None}}
+            metadata: {kind: py.param, attrs: {kind: kw, annotation: dict}}

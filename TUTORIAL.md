@@ -1,544 +1,469 @@
 # specprism tutorial
 
-Normalize OpenAPI 3.x specs to a stable intermediate representation (IR)
-and diff them as plain YAML  -  with a know-how file that turns raw diffs into
-explained, annotated changelogs.
+specprism turns API specs (and, later, code) into one canonical tree, diffs two
+versions of it structurally, matches every change against what your team
+already knows, and gives a verdict that CI can act on. Nothing in this path
+calls a model.
 
----
+| Stage   | Input                         | Output                                 |
+|---------|-------------------------------|----------------------------------------|
+| Extract | source files + config         | canonical tree                         |
+| Diff    | two trees                     | `Change` records                       |
+| Explain | changes + know-how            | explained / suppressed / unexplained   |
+| Judge   | changes + policy              | severity per change, exit code         |
+| Report  | all of the above              | text, YAML, JSON, Markdown             |
 
 ## Contents
 
-1. [Installation](#1-installation)
-2. [Core concepts](#2-core-concepts)
-3. [CLI quick start](#3-cli-quick-start)
-4. [Python API](#4-python-api)
-5. [The know-how file](#5-the-know-how-file)
-   - [note](#51-note)
-   - [known_change](#52-known_change)
-   - [equivalence](#53-equivalence)
-   - [suppress](#54-suppress)
-6. [Real-world example  -  Payments API](#6-real-world-example--payments-api)
-7. [Reference](#7-reference)
+1. [Install](#1-install)
+2. [Quick start: two spec files](#2-quick-start-two-spec-files)
+3. [Projects and git revisions](#3-projects-and-git-revisions)
+4. [The tree and selectors](#4-the-tree-and-selectors)
+5. [The OpenAPI extractor](#5-the-openapi-extractor)
+6. [The pyrules extractor (Python)](#6-the-pyrules-extractor-python)
+7. [Diff settings](#7-diff-settings)
+8. [Know-how](#8-know-how)
+9. [Policy](#9-policy)
+10. [Reports and exit codes](#10-reports-and-exit-codes)
+11. [Python API](#11-python-api)
 
 ---
 
-## 1. Installation
+## 1. Install
 
 ```bash
-git clone <this-repo>
-cd specprism
-uv sync
+uv tool install git+https://github.com/yamaceay/specprism
+specprism --help
 ```
 
-Requires Python 3.11+. uv resolves and pins all dependencies from `uv.lock`.
-No manual venv or pip commands needed.
+From a checkout: `uv sync`, then `uv run specprism ...`.
 
-Run any command with `uv run <cmd>`  -  uv manages the environment automatically:
+## 2. Quick start: two spec files
 
 ```bash
-uv run specprism --help
-uv run pytest
+specprism extract examples/payments_v2.yaml            # the canonical tree as YAML
+specprism show 'api:schemas/Payment' examples/payments_v2.yaml
+specprism diff examples/payments_v1.yaml examples/payments_v2.yaml             # unified YAML diff
+specprism diff examples/payments_v1.yaml examples/payments_v2.yaml -f changes  # Change records
+specprism check examples/payments_v1.yaml examples/payments_v2.yaml \
+    --knowhow examples/payments.knowhow.yaml                                   # verdict, Markdown
 ```
 
----
+Without know-how, `check` exits 1: four breaking changes are unexplained.
+With `examples/payments.knowhow.yaml` every breaking change is explained and it
+exits 0.
 
-## 2. Core concepts
+## 3. Projects and git revisions
 
-### Intermediate Representation (IR)
-
-specprism does not diff raw OpenAPI JSON. It first resolves every `$ref`,
-flattens combiners (`oneOf`, `anyOf`, `allOf`), and normalizes nullable
-patterns into a typed Pydantic tree called the **IR**. The IR is then
-serialized to YAML with deterministic key order so that `diff` is meaningful.
-
-```
-OpenAPI JSON/YAML  ──resolve──▶  SpecIR (Pydantic)  ──serialize──▶  stable YAML  ──diff──▶  patch
-```
-
-The YAML is the diffable artifact. Two specs that are semantically identical
-but formatted differently will produce an empty diff.
-
-### Know-how file
-
-A YAML file that annotates IR paths with domain knowledge. It does not mutate
-the IR  -  it injects comment lines into the serialized YAML before diffing.
-Four annotation kinds: `note`, `known_change`, `equivalence`, `suppress`.
-
----
-
-### Scope and what the meta block captures
-
-The IR models the structural shape of a schema: its kind, properties, variants,
-scalar bounds, and array constraints. It intentionally does not model every
-OpenAPI field.
-
-Fields that are not structural are preserved verbatim in an optional `meta`
-sub-block on each `SchemaNode`. This means changes to these fields are still
-visible in diffs, but they appear under `meta:` rather than as first-class IR
-fields.
-
-| Meta field | What it means |
-|---|---|
-| `pattern` | Regex constraint on a string |
-| `default` | Default value when the field is absent |
-| `readOnly` | Field may only appear in responses |
-| `writeOnly` | Field may only appear in requests |
-| `deprecated` | Field or schema is marked for removal |
-| `const` | Field must equal exactly one value |
-| `discriminator` | oneOf/anyOf discriminator hint |
-| `uniqueItems` | Array items must be unique |
-| `multipleOf` | Number must be a multiple of this value |
-| `exclusiveMinimum` / `exclusiveMaximum` | Strict numeric bounds |
-| `example` / `examples` | Documentation examples |
-| `externalDocs` | Link to external documentation |
-| `patternProperties` | Regex-keyed additional property schemas |
-| `propertyNames` | Schema constraining property name strings |
-| `contains` | Array must contain at least one matching item |
-| `xml` | XML serialization hints |
-
-A node with no extra fields has no `meta` block at all, keeping the YAML clean.
-
-Example: a string field with a regex and a default:
+A `specprism.yaml` at the repository root lists the sources. `specprism init`
+writes a starter file to edit:
 
 ```yaml
-Token:
-  kind: scalar
-  scalar_type: string
-  meta:
-    default: ABC
-    pattern: ^[A-Z]+$
-    readOnly: true
+version: 1
+sources:
+  - namespace: api            # top-level name in the tree and in selectors
+    extractor: openapi
+    path: openapi.yaml
+    profile: standard         # other keys are extractor options (section 5)
+  - namespace: code
+    extractor: pyrules        # section 6
+    include: ["src/**/*.py"]
+    rules: [preset:pydantic, rules/python.rules.yaml]
+diff: {profile: standard}     # section 7
+knowhow: knowhow/             # a file, or a directory of *.knowhow.yaml
+policy: policy.yaml           # section 9
 ```
 
-If `pattern` changes between versions, the diff shows it under `meta.pattern`
-just like any other field change.
-
----
-
-## 3. CLI quick start
-
-The examples below use the bundled catalog specs in `examples/`.
-
-### Parse a spec to IR YAML
+Then compare revisions without checking anything out:
 
 ```bash
-uv run specprism parse examples/catalog_v1.yaml
+specprism check --base origin/main                  # working tree vs origin/main
+specprism check --base v1.4.0 --head v1.5.0
+specprism check                                     # one revision: drift and expect only
+specprism extract --rev HEAD~3
 ```
 
-Save to file:
+`--base` / `--head` / `--rev` accept a git revision, a directory with the
+same layout, or a stored baseline (below). `--head` defaults to the working
+tree. Know-how, policy and pyrules rule files are read from the working tree:
+they describe the change, or how to look at the code, not either side of it.
+
+**Stored baseline.** Where CI cannot reach the base revision, commit the
+extracted tree and compare against it:
+
 ```bash
-uv run specprism parse examples/catalog_v1.yaml --output /tmp/catalog_v1.ir.yaml
+specprism extract -o baseline.yaml              # at the release; commit the file
+specprism check --base baseline.yaml
 ```
 
-Strip descriptions to reduce noise:
-```bash
-uv run specprism parse examples/catalog_v1.yaml --no-descriptions
+`extract` writes a `$specprism:` header with a fingerprint of the source
+settings (and the know-how ids, for `scope: new`). Reading the baseline with
+other settings, such as another extractor profile or `--expand-refs`, is an
+error, as the diff would be about the settings, not the change: re-extract it.
+The fingerprint does not cover the content of pyrules rule files; re-extract
+the baseline after changing them.
+
+## 4. The tree and selectors
+
+Every extractor produces nodes with a `kind`, a `name` (unique among
+siblings), comparable `attrs`, and `children`. Long prose lives in
+`attrs.doc`.
+
+A **selector** addresses one node: `<namespace>:<seg>/<seg>/...`. Inside a
+segment `~` is written `~0` and `/` is written `~1`:
+
+```
+api:schemas/Payment/properties/amount
+api:endpoints/POST ~1payments/request
 ```
 
-### Inspect a single schema
+**Patterns** (know-how and policy only) add `*` (within one segment) and `**`
+(any depth, including none); the namespace may be `*`:
 
-```bash
-uv run specprism show examples/catalog_v1.yaml --schema Pricing
+```
+api:schemas/*/properties/internal_*
+*:endpoints/*/responses/**
 ```
 
-Output:
+## 5. The OpenAPI extractor
+
+```
+api                                     openapi.api        info.*, openapi, servers, security
+  schemas/<Name>                        openapi.schema
+    properties/<name>                   openapi.property   required: true when required
+    items | additionalProperties | ...  openapi.schema
+    oneOf | anyOf | allOf/<variant>     openapi.schema     keyed by ref name, title or type
+  parameters|requestBodies|responses|headers|securitySchemes|examples|links/<Name>
+  endpoints/<METHOD> <path>             openapi.operation
+    parameters/<in>/<name>              openapi.parameter  path-level parameters merged in
+    request/content/<media type>/schema
+    responses/<status>/{headers/<name>, content/<media type>/schema}
+    callbacks/<name>/<METHOD> <expr>
+  webhooks/<METHOD> <name>
+  tags/<name>
+```
+
+- **References.** A `$ref` to `#/components/...` becomes `ref: api:schemas/Money`
+  and the component is emitted once, so a change to a shared schema is
+  reported once.
+- **Variants** are keyed by name, so reordering `oneOf` is not a change.
+- **Always normalized:** `false` defaults (`deprecated: false` = absent),
+  sorted `type` / `tags`, lower-cased header names, ints kept as ints.
+
+Configurable clean-up, as a profile plus scoped rules (last match wins):
+
+| switch          | strict | standard (default) | lenient |
+|-----------------|:------:|:------------------:|:-------:|
+| `fold_nulls`    |        | ✓                  | ✓       |
+| `sort_enums`    |        | ✓                  | ✓       |
+| `flatten_allof` |        |                    | ✓       |
+| `expand_refs`   |        |                    |         |
+
 ```yaml
-kind: union
-source_keyword: oneOf
-variants:
-- kind: object
-  required:
-  - fixed
-  properties:
-    fixed:
-      kind: scalar
-      scalar_type: number
-- kind: object
-  required:
-  - range_min
-  - range_max
-  properties:
-    range_min:
-      kind: scalar
-      scalar_type: number
-    range_max:
-      kind: scalar
-      scalar_type: number
+sources:
+  - namespace: api
+    extractor: openapi
+    path: openapi.yaml
+    profile: standard
+    rules:
+      - match: "api:endpoints/**"   # inline components under endpoints only
+        expand_refs: true
 ```
 
-### Diff two specs
+On the command line, `--expand-refs` and `--flatten-allof` add a
+`match: "**"` rule to every OpenAPI source (two spec files are an implicit
+project with one OpenAPI source in namespace `api`).
+
+`fold_nulls` turns 3.0 `nullable: true`, 3.1 `type: [X, "null"]` and a
+`{type: "null"}` member of `anyOf` / `oneOf` into `nullable: true`.
+
+## 6. The pyrules extractor (Python)
+
+`pyrules` inventories Python code without importing it (`ast` only). A rule
+file says what to match and what to emit:
+
+```yaml
+# rules/python.rules.yaml
+version: 1
+rules:
+  - id: commands
+    group: commands                    # code:commands/<name>
+    match:
+      node: class                      # class | function | call | assign
+      bases_any: [BaseCommand]
+      name_regex: ".*Command$"
+    name: "{qualname}"                 # default; module-qualified: app.commands.RefundCommand
+    attrs:
+      command_name: "{class_attr:name}"
+    collect:
+      methods: public_methods
+
+  - id: env-vars
+    group: env
+    match: {node: call, callee_any: [os.getenv, os.environ.get]}
+    name: "{arg:0}"                    # literal args only; others are skipped with a warning
+    attrs: {default: "{arg:1}"}
+```
+
+| predicate            | applies to       | matches                                                   |
+|----------------------|------------------|-----------------------------------------------------------|
+| `name_regex`         | all              | the name (the callee text for calls)                      |
+| `in_module_glob`     | all              | the dotted module name                                    |
+| `bases_any`          | class            | a base, also through project classes it extends           |
+| `has_class_attr`     | class            | the class body assigns that name                          |
+| `decorated_with_any` | class, function  | a decorator (`@d` or `@d(...)`)                           |
+| `callee_any`         | call             | the called name                                           |
+
+Name lists are globs, tried on the name as written (`pd.BaseModel`) and as
+resolved through the file's imports (`pydantic.BaseModel`); relative imports
+and module-level aliases are followed, nothing more.
+
+Placeholders: `{name}`, `{qualname}`, `{module}` (all), `{bases}`,
+`{class_attr:X}` (class), `{decorator_arg:D:i}` (class, function),
+`{arg:i}`, `{kwarg:k}` (call), `{value}` (assign). A template that is one
+placeholder keeps the value's type; non-literal values are kept as source
+text and mark the node `dynamic: true`.
+
+Collectors: `annotated_assignments` (fields: `type`, `default`, `required`,
+`doc`, `alias`; understands `Field(...)` / `field(...)`), `public_methods`,
+`decorated_methods: [names]`, `class_constants`, `enum_members`,
+`function_signature` (ordered parameters: `kind`, `annotation`, `default`,
+`required`).
+
+Presets ship with the package: `preset:pydantic`, `preset:dataclasses`,
+`preset:typer`. Source options: `include`, `exclude`, `rules`, `roots`
+(prefixes stripped to get module names, default `[src]`). Two matches with
+the same name in one group are an error that names both locations.
 
 ```bash
-uv run specprism diff examples/catalog_v1.yaml examples/catalog_v2.yaml
+specprism rules lint rules/python.rules.yaml preset:pydantic   # schema, predicates, placeholders, regexes
+specprism rules test rules/python.rules.yaml --include 'src/**/*.py'   # what each rule matches
 ```
 
-Schema-only, no description noise:
+The built-in policy for `py.*` kinds treats removed or renamed items,
+changed types / signatures / bases, reordered positional parameters and new
+required fields or parameters as **breaking**; changed defaults and values
+as **warning**.
+
+## 7. Diff settings
+
+What counts as "the same value", and whether renames are detected, is a
+profile plus scoped rules:
+
+```yaml
+diff:
+  profile: standard          # strict | standard | lenient
+  rules:
+    - match: "api:**"
+      attrs: [doc]
+      compare: ignore        # exact | numeric | set | casefold | ignore
+    - match: "api:schemas/**"
+      renames: {enabled: true, threshold: 0.8}
+```
+
+`strict` compares exactly (`1` ≠ `1.0`); `standard` compares numbers by value;
+`lenient` treats lists as sets, ignores `doc`, and detects renames. No profile
+detects renames under `code:` on its own; the `specprism init` template adds
+a rule for it (refactors rename code often), which you can keep or delete.
+`--ignore-attr doc` and `--detect-renames` on the command line add the
+matching rules on top of the project's.
+
+## 8. Know-how
+
+```yaml
+version: 3
+entries:
+  - id: payment-method-oneof           # unique; shown in reports
+    kind: known_change
+    match: "api:schemas/PaymentMethod"  # pattern; also matches descendants
+    ops: [modified, removed]            # optional
+    versions: {from: "1.0.0", to: "2.0.0"}   # optional; info.version of A / B
+    reason: Merged-fields object replaced by oneOf.
+    refs: ["ADR-012"]
+    provenance: {source: human, author: jane}
+    scope: new                          # optional: only while new (below)
+```
+
+| kind           | fields                       | effect                                                        |
+|----------------|------------------------------|---------------------------------------------------------------|
+| `note`         | `match`, `text`              | shown next to matching changes                                |
+| `known_change` | `match`, `ops`, `versions`, `reason` | marks matching changes *explained*                    |
+| `suppress`     | `match`, `reason`            | marks matching changes *suppressed* (out of the gate)         |
+| `equivalence`  | `a`, `b`, `reason`           | explains `removed` under `a`, `added` under `b`, renames a→b  |
+| `equivalence` with `map` / `compare` | `a`, `b`, `map`, `pair_by`, `compare`, `type_map`, `require` | drift check within one revision (below) |
+| `expect`       | `selector`, `exists`         | fails the check unless the node exists (or not) in B          |
+
+For each change: any `suppress` wins, then any `known_change` / `equivalence`,
+otherwise the change is *unexplained*.
+
+**Scope.** Code has no version number for `versions` to check. Instead, any
+entry may set `scope: new`: it then applies only while it is new, i.e. while
+the know-how at `--base` has no entry with its `id`. An entry written in a
+pull request explains that pull request (or a release diff that spans it) and
+retires once merged, so it cannot explain a later change at the same selector.
+The default, `scope: always`, applies whenever the entry matches.
+
 ```bash
-uv run specprism diff examples/catalog_v1.yaml examples/catalog_v2.yaml \
-  --no-endpoints --no-descriptions
+specprism knowhow lint knowhow/ --spec openapi.yaml   # ids, selectors that match nothing, AI drafts
+specprism knowhow lint --base origin/main --ci        # project mode; unreviewed AI drafts are errors
+specprism knowhow stale --base v1.4.0 --head v1.5.0   # known_change entries that explain nothing
+specprism knowhow migrate old.knowhow.yaml --a v1.yaml --b v2.yaml -o new.knowhow.yaml
 ```
 
-Save the patch:
-```bash
-uv run specprism diff examples/catalog_v1.yaml examples/catalog_v2.yaml \
-  --output /tmp/catalog.diff
+Nothing here calls a model. Drafting entries with one is a separate,
+experimental, opt-in extra (`pip install 'specprism[ai]'`, then `specprism ai ...`): see
+[Drafting with a model](ai.md).
+
+`migrate` converts v2 files (dotted paths, `variants[i]`) to v3 selectors;
+with `--a` / `--b` it resolves variant indices and follows refs into the
+components.
+
+### Spec ↔ code drift
+
+An `equivalence` with `map` or `compare` says that two nodes of **one
+revision** must agree, e.g. an OpenAPI schema and the Pydantic model behind it:
+
+```yaml
+  - id: payment-model
+    kind: equivalence
+    a: "api:schemas/Payment"
+    b: "code:models/app.models.Payment"
+    map: {fields: properties}        # child path under b: child path under a
+    pair_by: [alias]                 # optional: pair by Field(alias=...), else by name
+    compare: [type, required]
+    type_map: type_map.yaml          # or inline: {profile: lenient}
 ```
 
-### Diff with know-how annotations
+`specprism check` checks every such entry in B (the head). Members of each
+mapped group are paired by the first `pair_by` attr they have, else by name
+(the OpenAPI name is the wire name, which for an aliased Pydantic field is its
+alias; `alias_generator` is not read). A member found on only one side is
+reported as drift (`added` under `b` or `removed` under `a`), and so is each
+pair whose `compare` attrs disagree:
 
-```bash
-uv run specprism diff examples/catalog_v1.yaml examples/catalog_v2.yaml \
-  --no-descriptions \
-  --knowhow examples/catalog.knowhow.yaml
+```
+- ❌ **drift** `code:models/app.models.Payment/fields/amount` · type: `integer` → `Decimal`
+  <sub>drift check: payment-model</sub>
 ```
 
----
+**Many pairs in one entry.** `{name}` in `a` and `b` captures part of a
+segment, and nodes whose captures agree are linked:
 
-## 4. Python API
+```yaml
+  - id: models
+    kind: equivalence
+    a: "api:schemas/{model}"
+    b: "code:models/app.models.{model}"      # also e.g. app.models.{model}Schema
+    map: {fields: properties}
+    compare: [type, required]
+    require: [a]                             # every schema needs a model
+```
+
+Both sides must capture the same names; `{{` and `}}` are literal braces (as
+in `api:endpoints/GET ~1payments~1{{id}}`). `require` lists the sides whose
+nodes need a counterpart: the default is both for an entry without captures
+and neither with them, as many models have no counterpart. `*` is not allowed
+in drift checks. Without `map`, the linked nodes are compared with each other. Attrs other than `type` use the project's diff comparators
+(section 7), and an absent attr reads as `false`.
+A drift check does not explain changes between revisions. To accept a
+finding, use know-how as for any change (`suppress` or `known_change` on the
+`b` selector), or change its severity in the policy.
+
+`type` goes through the **type map**. Each side is spelled `type` or
+`type/format`, or by the name its `ref` points to, or as the union of its
+`oneOf` / `anyOf` members. `nullable: true`, `Optional[X]` and `X | None` make
+a spelling nullable. Element types come from `items` (`array[string]`) and
+`additionalProperties` (`object[string, integer]`) on the OpenAPI side and
+from generic arguments (`list[str]`, `dict[str, int]`) on the Python side.
+
+```yaml
+# type_map.yaml (path relative to the know-how file)
+version: 1
+profile: standard        # strict | standard | lenient
+pairs:                   # extra same-type spellings, symmetric
+  string/uuid: UUID4
+  integer: [PositiveInt, conint]
+```
+
+| profile    | behaviour |
+|------------|-----------|
+| `strict`   | spellings as written; only your pairs; element types must be given on both sides or neither |
+| `standard` | reads Python annotations (`Optional`, `Union`, `Annotated`, `"X"`, `a.b.X` → `X`); built-in pairs such as `integer`↔`int`, `string/date-time`↔`datetime`, `string/decimal`↔`Decimal`, `array`↔`list`; a format no pair names is dropped (`integer/int64`↔`int`); element types are compared when both sides give them (`tuple[X, ...]` has element type `X`) |
+| `lenient`  | standard, without comparing nullability or element types, and formats may always be dropped |
+
+## 9. Policy
+
+```yaml
+version: 1
+defaults: true                # start from the built-in policies
+rules:
+  - match: "api:schemas/Internal*/**"
+    severity: info
+  - match: "api:endpoints/*/request/**"
+    when: {op: added, attr_new: {required: true}}
+    severity: breaking
+fail_on: [breaking]
+drift_severity: breaking      # where drift findings start
+```
+
+`when` keys: `op`, `kind` (globs), `attr`, `attr_old`, `attr_new` (attrs of
+the node in A / B; for an added group, of any member), `drift`. Rules apply on top of
+the built-ins and the **last** matching rule wins; anything unmatched is
+`info`. Drift findings start at `drift_severity` and only rules with
+`drift: true` apply to them:
+
+```yaml
+  - match: "code:models/**"
+    when: {drift: true, op: added}       # a field the spec does not list
+    severity: warning
+```
+
+The built-in OpenAPI policy (`src/specprism/policies/openapi.yaml`):
+
+- removed or renamed anything, changes of `type`, `format`, `ref`, `in`,
+  `style`, `security`, ... → **breaking**
+- constraint changes (`enum`, `minimum`, `maxLength`, `nullable`,
+  `deprecated`, ...) → **warning**
+- a new required property / parameter / header, or one made required →
+  **breaking**; dropping `required` → **breaking**
+- additions inside responses, and response fields made required → **info**
+
+Shared components may serve both requests and responses, so they are judged
+conservatively. The `pyrules` built-ins are described in section 6.
+
+## 10. Reports and exit codes
+
+`--format`: `text` (unified YAML diff, the default for `diff`, followed by
+drift findings and violated expectations), `changes`
+(YAML), `json`, `md` (the default for `check`, made for PR comments), and
+`sarif` for code scanning. In SARIF each change is located at its node in B
+(YAML sources record line numbers; `extract --with-source` shows them), and
+explained or suppressed changes carry a suppression with the know-how reason.
+Suppressed changes are hidden unless `--show-suppressed`.
+
+| code | meaning                                                                 |
+|------|-------------------------------------------------------------------------|
+| 0    | ok                                                                      |
+| 1    | `check`: unexplained change or drift at a `fail_on` severity, or a failed `expect`; `diff --exit-code`: anything changed; `knowhow lint`: errors |
+| 2    | usage, configuration, parse or git error                                |
+
+See [CI](ci.md) for a GitHub Actions workflow.
+
+## 11. Python API
 
 ```python
-import json
-from openapi_comparator.resolver import resolve_file
-from openapi_comparator.serializer import serialize
-from openapi_comparator.differ import diff_yaml
-from openapi_comparator.knowhow import KnowhowFile, annotate_yaml
+from specprism.core.diff import diff
+from specprism.core.knowhow import Knowhow
+from specprism.core.policy import judge
+from specprism.core.report import render
+from specprism.extractors.openapi import extract_file
+
+a = extract_file("examples/payments_v1.yaml")
+b = extract_file("examples/payments_v2.yaml")
+verdict = judge(diff(a, b), a, b, Knowhow.load("examples/payments.knowhow.yaml"))
+print(render("md", verdict, a, b))
+print(verdict.ok, [f.change.selector for f in verdict.failing])
 ```
 
-### Parse a spec
-
-```python
-with open("examples/catalog_v1.yaml") as f:
-    import yaml
-    raw = yaml.safe_load(f)
-
-ir = resolve_file(raw)
-
-print(ir.title)      # "Catalog API"
-print(ir.version)    # "1.0.0"
-print(ir.base_path)  # "/v1"
-
-# Walk schemas
-for name, node in ir.schemas.items():
-    print(name, node.kind)
-```
-
-### Serialize to stable YAML
-
-```python
-yaml_text = serialize(ir)
-print(yaml_text)
-```
-
-### Diff two specs
-
-```python
-with open("examples/catalog_v1.yaml") as f:
-    raw_a = yaml.safe_load(f)
-with open("examples/catalog_v2.yaml") as f:
-    raw_b = yaml.safe_load(f)
-
-ir_a = resolve_file(raw_a)
-ir_b = resolve_file(raw_b)
-
-patch = diff_yaml(
-    serialize(ir_a),
-    serialize(ir_b),
-    label_a=f"{ir_a.title} {ir_a.version}",
-    label_b=f"{ir_b.title} {ir_b.version}",
-)
-print(patch)
-```
-
-### Apply a know-how file
-
-```python
-kh = KnowhowFile.from_file("examples/catalog.knowhow.yaml")
-
-yaml_a = annotate_yaml(serialize(ir_a), kh)
-yaml_b = annotate_yaml(serialize(ir_b), kh)
-
-patch = diff_yaml(yaml_a, yaml_b)
-print(patch)
-```
-
-### Inspect a specific schema node
-
-```python
-node = ir.schemas["Pricing"]
-
-print(node.kind)           # NodeKind.UNION
-print(node.source_keyword) # "oneOf"
-print(len(node.variants))  # 2
-```
-
----
-
-## 5. The know-how file
-
-The know-how file is a YAML file with a list of `annotations`. Each annotation
-has a `kind` field that controls what it does.
-
-Path syntax uses dot notation matching the serialized IR YAML structure:
-
-```
-schemas.Foo                               top-level schema
-schemas.Foo.properties.bar                property of an object
-schemas.Foo.variants[0]                   first variant of a union
-schemas.Foo.variants[0].properties.baz    property inside a variant
-```
-
-### 5.1 `note`
-
-Explains what a node IS. Injected as `# note:` comments in the serialized YAML
-before diffing. Visible on both sides of the diff.
-
-```yaml
-- kind: note
-  path: schemas.Pricing
-  note: >
-    oneOf pricing strategy: fixed, range, or discounted.
-    v2 added the discount variant.
-  sdk_equivalent: Price     # optional  -  shown as "# sdk: Price"
-```
-
-Diff output:
-```diff
-+  # note: oneOf pricing strategy: fixed, range, or discounted. v2 added the discount variant.
-+  # sdk: Price
-   Pricing:
-     kind: union
-```
-
-### 5.2 `known_change`
-
-Marks a diff hunk as intentional and explained. Annotated hunks get a
-`# ✓ known` marker. Everything **without** that marker is unexplained  -  that
-is the signal for what still needs investigation.
-
-```yaml
-- kind: known_change
-  path: schemas.Category
-  from_version: "1.0.0"
-  to_version: "2.0.0"
-  reason: >
-    Non-breaking additive change. Two new categories (clothing, sports) added.
-    Existing values preserved.
-```
-
-Diff output:
-```diff
-+  # ✓ known (1.0.0 → 2.0.0): Non-breaking additive change. Two new categories ...
-   Category:
-     kind: enum
-     enum_values:
-     - books
-+    - clothing
-     - electronics
-+    - sports
-```
-
-### 5.3 `equivalence`
-
-Documents that two paths mean the same thing across versions. Adds a
-`# ≡ <other-path>` cross-reference on both sides of the diff so reviewers
-know a field didn't vanish  -  it was renamed or moved.
-
-```yaml
-- kind: equivalence
-  path_a: schemas.Product.properties.status
-  path_b: schemas.Product.properties.availability
-  note: >
-    status (v1) renamed to availability (v2)  -  same semantics, clearer name.
-```
-
-Diff output (v1 side):
-```diff
--    # ≡ schemas.Product.properties.availability: status (v1) renamed to availability (v2)
--    status:
--      kind: scalar
--      scalar_type: string
-```
-
-Diff output (v2 side):
-```diff
-+    # ≡ schemas.Product.properties.status: status (v1) renamed to availability (v2)
-+    availability:
-+      kind: scalar
-+      scalar_type: string
-```
-
-### 5.4 `suppress`
-
-Removes a path from both IRs before diffing. Use for internal schemas that are
-not part of the public contract. A `# suppressed:` tombstone is always printed
-so nothing is hidden silently.
-
-```yaml
-- kind: suppress
-  path: schemas.DebugTrace
-  reason: >
-    Internal debug payload. Not part of the public API contract.
-```
-
-Diff output:
-```diff
-   # suppressed: Internal debug payload. Not part of the public API contract.
-   DebugTrace:
-     kind: object
-     ...
-```
-
-> **Note:** Full block removal (dropping the DebugTrace diff entirely) is a
-> planned feature. The current implementation adds the tombstone comment but
-> still shows internal changes. Suppress is most useful today as a label that
-> signals "this diff noise is intentional."
-
----
-
-## 6. Real-world example  -  Payments API
-
-The bundled Payments API specs show a realistic two-version evolution:
-a v1 with a structural anti-pattern (merged-fields object) that v2 fixes
-with a proper discriminated union, alongside additive and renaming changes.
-
-Specs: `examples/payments_v1.yaml` (v1.0.0) and `examples/payments_v2.yaml` (v2.0.0).  
-Know-how: `examples/payments.knowhow.yaml`.
-
-### Raw diff  -  what you see without annotations
-
-```bash
-uv run specprism diff \
-  examples/payments_v1.yaml \
-  examples/payments_v2.yaml \
-  --no-descriptions --no-endpoints
-```
-
-This shows everything: the `PaymentMethod` object replaced by a union, two
-new `PaymentStatus` values, `status` renamed to `state`, `minimum: 0.01`
-added to `Money.amount`, and noise from `InternalAuditEntry` internal fields.
-Without context, it is hard to tell which changes are intentional.
-
-### Annotated diff  -  with know-how
-
-```bash
-uv run specprism diff \
-  examples/payments_v1.yaml \
-  examples/payments_v2.yaml \
-  --no-descriptions --no-endpoints \
-  --knowhow examples/payments.knowhow.yaml
-```
-
-### Key changes documented in the know-how file
-
-| Schema | Change | Kind |
-|---|---|---|
-| `PaymentMethod` | merged object → `oneOf(CardPayment \| BankTransfer \| DigitalWallet)` | `known_change` + `note` |
-| `PaymentMethod.variants[0]` | CardPayment variant | `note` |
-| `PaymentMethod.variants[1]` | BankTransfer variant | `note` |
-| `PaymentMethod.variants[2]` | DigitalWallet  -  new in v2 | `note` |
-| `PaymentMethod.properties.card_number` ↔ `variants[0].properties.card_number` | field migrated into variant | `equivalence` |
-| `PaymentMethod.properties.iban` ↔ `variants[1].properties.iban` | field migrated into variant | `equivalence` |
-| `Payment.properties.status` ↔ `Payment.properties.state` | renamed for clarity | `equivalence` |
-| `PaymentStatus` | `refunded` + `disputed` added | `known_change` |
-| `Money.properties.amount` | `minimum: 0.01` added | `known_change` |
-| `Payment.properties.failure_reason` | new optional field | `known_change` |
-| `InternalAuditEntry` | internal fields added | `suppress` |
-
-### Python: load, annotate, and diff
-
-```python
-import yaml
-from pathlib import Path
-from openapi_comparator.resolver import resolve_file
-from openapi_comparator.serializer import serialize
-from openapi_comparator.differ import diff_yaml
-from openapi_comparator.knowhow import KnowhowFile, annotate_yaml
-
-def load_spec(path: str):
-    text = Path(path).read_text()
-    return resolve_file(yaml.safe_load(text))
-
-ir_v1 = load_spec("examples/payments_v1.yaml")
-ir_v2 = load_spec("examples/payments_v2.yaml")
-kh    = KnowhowFile.from_file("examples/payments.knowhow.yaml")
-
-yaml_v1 = annotate_yaml(serialize(ir_v1), kh)
-yaml_v2 = annotate_yaml(serialize(ir_v2), kh)
-
-patch = diff_yaml(yaml_v1, yaml_v2, label_a="v1.0.0", label_b="v2.0.0")
-print(patch)
-```
-
-### Reading the annotated diff
-
-Every `+` hunk preceded by `# ✓ known` is explained  -  you authored that
-annotation. Every `+` hunk **without** it is a candidate for investigation
-or a new annotation. That signal is the core value of the know-how file:
-it converts a wall of diff noise into a list of things still to understand.
-
----
-
-## 7. Reference
-
-### CLI commands
-
-```
-specprism parse  <spec>               Normalize one spec to IR YAML
-specprism diff   <spec_a> <spec_b>    Unified diff of two IR YAMLs
-specprism show   <spec> --schema X    Print one resolved schema node
-```
-
-### CLI options
-
-| Option | Description |
-|---|---|
-| `--output <file>` | Write output to file instead of stdout |
-| `--knowhow <file>` | Know-how annotation YAML |
-| `--no-endpoints` | Skip endpoint nodes (schema-only diff) |
-| `--no-descriptions` | Strip descriptions before diff (reduce noise) |
-
-### Annotation kinds
-
-| Kind | Effect |
-|---|---|
-| `note` | `# note:` comment injected at the matched path |
-| `known_change` | `# ✓ known(<from> → <to>):` marker  -  explained delta |
-| `equivalence` | `# ≡ <other-path>:` cross-reference on both paths |
-| `suppress` | `# suppressed:` tombstone; block removal is planned |
-
-### IR node kinds
-
-| Kind | OpenAPI source |
-|---|---|
-| `scalar` | `type: string/number/integer/boolean` |
-| `object` | `type: object` or `properties` present |
-| `array` | `type: array` |
-| `union` | `oneOf` or general `anyOf` |
-| `intersection` | `allOf` |
-| `enum` | `enum: [...]` |
-| `any` | no type constraint |
-
-### Nullable normalization
-
-Both OpenAPI 3.0 and 3.1 nullable patterns are normalized to `nullable: true`:
-
-```yaml
-# OpenAPI 3.0
-score:
-  type: number
-  nullable: true
-
-# OpenAPI 3.1
-score:
-  anyOf:
-    - type: number
-    - type: "null"
-```
-
-Both produce:
-```yaml
-score:
-  kind: scalar
-  scalar_type: number
-  nullable: true
-```
+`knowhow.drift(kh, doc)` returns the drift findings of one document; pass
+them to `judge` together with (or instead of) the diff.

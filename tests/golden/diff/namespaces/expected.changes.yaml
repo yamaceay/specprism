@@ -1,0 +1,6 @@
+- op: added
+  selector: code
+  kind: pyrules.namespace
+- op: removed
+  selector: db
+  kind: sql.namespace

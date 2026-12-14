@@ -1,0 +1,7 @@
+version: 1
+sources:
+  - namespace: code
+    extractor: pyrules
+    include: ["src/**/*.py"]
+    exclude: ["**/tests/**"]
+    rules: [preset:pydantic, preset:dataclasses, preset:typer, rules.yaml]

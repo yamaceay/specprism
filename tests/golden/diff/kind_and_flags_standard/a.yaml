@@ -1,0 +1,12 @@
+api:
+  kind: openapi.namespace
+  children:
+    schemas:
+      kind: group
+      children:
+        Id: {kind: openapi.scalar, attrs: {type: integer, required: true, max: 10}}
+        Tags:
+          kind: openapi.array
+          children:
+            x: {kind: openapi.item}
+            y: {kind: openapi.item}

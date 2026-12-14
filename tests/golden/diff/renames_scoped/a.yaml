@@ -1,0 +1,15 @@
+api:
+  kind: openapi.namespace
+  children:
+    schemas:
+      kind: group
+      children:
+        Old: {kind: openapi.schema, attrs: {type: object, x: 1, y: 2}}
+code:
+  kind: pyrules.namespace
+  children:
+    models:
+      kind: group
+      children:
+        app.Old: {kind: py.class, attrs: {bases: [BaseModel]}, children: {a: {kind: py.field}, b: {kind: py.field}}}
+        app.Other: {kind: py.class, attrs: {bases: [Enum]}, children: {z: {kind: py.field}}}

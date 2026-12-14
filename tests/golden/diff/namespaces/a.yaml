@@ -1,0 +1,2 @@
+api: {kind: openapi.namespace, children: {schemas: {kind: group}}}
+db: {kind: sql.namespace, children: {users: {kind: sql.table}}}

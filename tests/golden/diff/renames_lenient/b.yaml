@@ -1,0 +1,20 @@
+api:
+  kind: openapi.namespace
+  children:
+    schemas:
+      kind: group
+      children:
+        CreatePayment:
+          kind: openapi.schema
+          attrs: {type: object, required: [currency, amount], doc: New doc.}
+          children:
+            amount: {kind: openapi.property, attrs: {type: integer}}
+            currency: {kind: openapi.property, attrs: {type: string}}
+            note: {kind: openapi.property, attrs: {type: string, maxLength: 140}}
+            memo: {kind: openapi.property, attrs: {type: string}}
+        Invoice:
+          kind: openapi.schema
+          attrs: {type: object}
+          children:
+            total: {kind: openapi.property, attrs: {type: number}}
+        EmptyB: {kind: openapi.schema}

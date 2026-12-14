@@ -1,0 +1,235 @@
+api:
+  kind: openapi.api
+  attrs:
+    openapi: 3.1.0
+    title: Schemas
+    version: '1'
+  children:
+    schemas:
+      kind: openapi.group
+      children:
+        Anything:
+          kind: openapi.schema
+          attrs:
+            schema: true
+        Dangling:
+          kind: openapi.schema
+          attrs:
+            $ref: '#/components/schemas/Missing'
+        Deep:
+          kind: openapi.schema
+          attrs:
+            maxLength: 64
+            minLength: 1
+            type: string
+        Dog:
+          kind: openapi.schema
+          children:
+            allOf:
+              kind: openapi.group
+              children:
+                Pet:
+                  kind: openapi.schema
+                  attrs:
+                    ref: api:schemas/Pet
+                object:
+                  kind: openapi.schema
+                  attrs:
+                    type: object
+                  children:
+                    properties:
+                      kind: openapi.group
+                      children:
+                        bark:
+                          kind: openapi.property
+                          attrs:
+                            type: boolean
+        Enum:
+          kind: openapi.schema
+          attrs:
+            enum:
+            - a
+            - b
+            - c
+        External:
+          kind: openapi.schema
+          attrs:
+            $ref: other.yaml#/components/schemas/Foo
+        MixedEnum:
+          kind: openapi.schema
+          attrs:
+            enum:
+            - 2
+            - 1
+            - x
+        MultiType:
+          kind: openapi.schema
+          attrs:
+            nullable: true
+            type:
+            - integer
+            - string
+        Nothing:
+          kind: openapi.schema
+          attrs:
+            schema: false
+        Nullable30:
+          kind: openapi.schema
+          attrs:
+            nullable: true
+            type: string
+        Nullable31:
+          kind: openapi.schema
+          attrs:
+            nullable: true
+            type: string
+        NullableAnyOf:
+          kind: openapi.schema
+          attrs:
+            doc: Outer prose wins.
+            nullable: true
+            type: string
+        NullableRef:
+          kind: openapi.schema
+          attrs:
+            nullable: true
+            ref: api:schemas/Pet
+        Pet:
+          kind: openapi.schema
+          attrs:
+            additionalProperties: false
+            discriminator.mapping.dog: '#/components/schemas/Dog'
+            discriminator.propertyName: kind
+            examples: '[{"name": "Rex"}]'
+            requires:
+            - ghost
+            type: object
+            x-internal: true
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                age:
+                  kind: openapi.property
+                  attrs:
+                    default: 0
+                    minimum: 0
+                    type: integer
+                description:
+                  kind: openapi.property
+                  attrs:
+                    readOnly: true
+                    required: true
+                    type: string
+                meta:
+                  kind: openapi.property
+                  attrs:
+                    type: object
+                  children:
+                    additionalProperties:
+                      kind: openapi.schema
+                      attrs:
+                        type: integer
+                name:
+                  kind: openapi.property
+                  attrs:
+                    maxLength: 64
+                    minLength: 1
+                    required: true
+                    type: string
+                pair:
+                  kind: openapi.property
+                  attrs:
+                    type: array
+                  children:
+                    prefixItems:
+                      kind: openapi.group
+                      ordered: true
+                      children:
+                        '[0]':
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                        '[1]':
+                          kind: openapi.schema
+                          attrs:
+                            type: number
+                tags:
+                  kind: openapi.property
+                  attrs:
+                    type: array
+                    uniqueItems: true
+                  children:
+                    items:
+                      kind: openapi.schema
+                      attrs:
+                        type: string
+                weight:
+                  kind: openapi.property
+                  attrs:
+                    minimum: 0.5
+                    type: number
+        Shape:
+          kind: openapi.schema
+          children:
+            oneOf:
+              kind: openapi.group
+              children:
+                Circle:
+                  kind: openapi.schema
+                  attrs:
+                    title: Circle
+                    type: object
+                  children:
+                    properties:
+                      kind: openapi.group
+                      children:
+                        r:
+                          kind: openapi.property
+                          attrs:
+                            type: number
+                object:
+                  kind: openapi.schema
+                  attrs:
+                    type: object
+                  children:
+                    properties:
+                      kind: openapi.group
+                      children:
+                        w:
+                          kind: openapi.property
+                          attrs:
+                            type: number
+                object[2]:
+                  kind: openapi.schema
+                  attrs:
+                    type: object
+                  children:
+                    properties:
+                      kind: openapi.group
+                      children:
+                        h:
+                          kind: openapi.property
+                          attrs:
+                            type: number
+                string:
+                  kind: openapi.schema
+                  attrs:
+                    type: string
+        Tree:
+          kind: openapi.schema
+          attrs:
+            type: object
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                children:
+                  kind: openapi.property
+                  attrs:
+                    type: array
+                  children:
+                    items:
+                      kind: openapi.schema
+                      attrs:
+                        ref: api:schemas/Tree

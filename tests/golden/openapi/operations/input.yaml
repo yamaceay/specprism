@@ -1,0 +1,74 @@
+openapi: 3.1.0
+info: {title: Ops, version: "1", description: An API.}
+servers: [{url: "https://api.example.com/v1"}]
+security: [{oauth2: [write, read]}, {apiKey: []}]
+tags: [{name: pets, description: Pet operations}]
+paths:
+  /pets/{id}:
+    summary: Not recorded (path-item prose).
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: X-Trace, in: header, schema: {type: string}}
+    get:
+      operationId: getPet
+      tags: [pets, admin]
+      parameters:
+        - {name: x-trace, in: header, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/Limit"
+        - {name: session, in: cookie, content: {application/json: {schema: {type: object}}}}
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Rate-Limit: {schema: {type: integer}}
+          content:
+            application/json: {schema: {$ref: "#/components/schemas/Pet"}}
+            application/xml: {schema: {$ref: "#/components/schemas/Pet"}}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {description: Error}
+    put:
+      requestBody: {$ref: "#/components/requestBodies/PetBody"}
+      responses: {"204": {description: Saved}}
+    patch:
+      requestBody:
+        content:
+          application/merge-patch+json: {schema: {type: object}}
+          text/plain: {schema: {type: string}}
+      callbacks:
+        onChange:
+          "{$request.body#/callbackUrl}":
+            post:
+              requestBody: {content: {application/json: {schema: {$ref: "#/components/schemas/Pet"}}}}
+              responses: {"200": {description: Received}}
+      responses: {"200": {description: Patched}}
+    delete:
+      deprecated: true
+      security: []
+      responses: {"204": {description: Gone}}
+    head: {responses: {"200": {description: Exists}}}
+    options: {security: [{}], responses: {"200": {description: Allowed}}}
+    trace: {responses: {"200": {description: Echo}}}
+  x-ignored: {}
+webhooks:
+  petAdopted:
+    post:
+      requestBody: {content: {application/json: {schema: {$ref: "#/components/schemas/Pet"}}}}
+      responses: {"200": {description: Received}}
+components:
+  schemas:
+    Pet: {type: object, properties: {name: {type: string}}}
+  parameters:
+    Limit: {name: limit, in: query, schema: {type: integer, maximum: 100}}
+  responses:
+    NotFound: {description: Not found}
+  requestBodies:
+    PetBody:
+      required: true
+      content: {application/json: {schema: {$ref: "#/components/schemas/Pet"}}}
+  headers:
+    RateLimit: {schema: {type: integer}}
+  securitySchemes:
+    apiKey: {type: apiKey, in: header, name: X-Key}
+    oauth2:
+      type: oauth2
+      flows: {clientCredentials: {tokenUrl: "https://auth.example.com/token", scopes: {read: Read, write: Write}}}

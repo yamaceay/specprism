@@ -1,0 +1,154 @@
+"""
+ir.py  -  The canonical, source-agnostic IR tree.
+
+Every extractor (OpenAPI, Python rules, SQL, ...) produces a tree of
+:class:`Node`.  Diff, know-how and policy code only ever see this tree.
+
+Invariants
+----------
+* ``children`` is keyed by ``child.name``; names are non-empty and unique
+  among siblings (enforced at validation time).
+* ``attrs`` hold only comparable scalar values or flat lists of scalars.
+* ``source`` is for reporting only and is never compared.
+* The root node has ``kind="root"``; its children are namespaces
+  (``api``, ``code``, ``db``, ...), one per extractor instance.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, model_validator
+
+if TYPE_CHECKING:
+    from .selector import Selector
+
+Scalar = str | int | float | bool | None
+AttrValue = Scalar | list[Scalar]
+
+ROOT_KIND = "root"
+
+
+class SourceRef(BaseModel):
+    file: str
+    line: int
+    end_line: int | None = None
+
+
+class Node(BaseModel):
+    kind: str
+    name: str
+    attrs: dict[str, AttrValue] = {}
+    children: dict[str, Node] = {}
+    ordered: bool = False
+    source: SourceRef | None = None
+
+    @model_validator(mode="after")
+    def _check_children(self) -> Node:
+        for key, child in self.children.items():
+            if key != child.name:
+                raise ValueError(
+                    f"child key {key!r} does not match child name {child.name!r} "
+                    f"under {self.name!r}"
+                )
+            if not key:
+                raise ValueError(f"empty child name under {self.name!r}")
+        return self
+
+    def __eq__(self, other: object) -> bool:
+        # `source` is reporting-only: two nodes that differ only in where they
+        # came from are equal.  Child order matters only for ordered parents.
+        if not isinstance(other, Node):
+            return NotImplemented
+        if (
+            self.kind != other.kind
+            or self.name != other.name
+            or self.ordered != other.ordered
+            or not attrs_equal(self.attrs, other.attrs)
+            or self.children != other.children
+        ):
+            return False
+        if self.ordered:
+            return list(self.children) == list(other.children)
+        return True
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def add(self, child: Node) -> Node:
+        """Attach *child*; raise if a sibling with the same name exists."""
+        if not child.name:
+            raise ValueError(f"empty child name under {self.name!r}")
+        if child.name in self.children:
+            raise ValueError(f"duplicate child {child.name!r} under {self.name!r}")
+        self.children[child.name] = child
+        return child
+
+
+class Document(BaseModel):
+    root: Node
+    producer: str = ""
+    inputs: list[str] = []
+
+    @model_validator(mode="after")
+    def _check_root(self) -> Document:
+        if self.root.kind != ROOT_KIND:
+            raise ValueError(f"document root must have kind {ROOT_KIND!r}")
+        return self
+
+    @classmethod
+    def new(cls, *namespaces: Node, producer: str = "", inputs: list[str] | None = None) -> Document:
+        root = Node(kind=ROOT_KIND, name="")
+        for ns in namespaces:
+            root.add(ns)
+        return cls(root=root, producer=producer, inputs=inputs or [])
+
+    def get(self, selector: str | Selector) -> Node | None:
+        """Return the node at *selector*, or None if it does not exist."""
+        from .selector import Selector, parse
+
+        sel = selector if isinstance(selector, Selector) else parse(selector)
+        node = self.root.children.get(sel.namespace)
+        for seg in sel.segments:
+            if node is None:
+                return None
+            node = node.children.get(seg)
+        return node
+
+    def walk(self) -> Iterator[tuple[Selector, Node]]:
+        """Yield ``(selector, node)`` for every node below the root, pre-order,
+        children in sorted order for unordered parents."""
+        from .selector import Selector
+
+        def _walk(sel: Selector, node: Node) -> Iterator[tuple[Selector, Node]]:
+            yield sel, node
+            for name in child_order(node):
+                yield from _walk(sel.child(name), node.children[name])
+
+        for ns in sorted(self.root.children):
+            yield from _walk(Selector(ns), self.root.children[ns])
+
+
+def same_value(a: AttrValue, b: AttrValue) -> bool:
+    """Type-strict equality for attr values.
+
+    Plain ``==`` treats ``True == 1`` and ``1 == 1.0`` as equal; in a contract
+    those are different (``required: true`` vs ``1``, integer vs number).
+    """
+    if isinstance(a, list) or isinstance(b, list):
+        return (
+            isinstance(a, list)
+            and isinstance(b, list)
+            and len(a) == len(b)
+            and all(same_value(x, y) for x, y in zip(a, b, strict=True))
+        )
+    return type(a) is type(b) and a == b
+
+
+def attrs_equal(a: dict[str, AttrValue], b: dict[str, AttrValue]) -> bool:
+    return a.keys() == b.keys() and all(same_value(a[k], b[k]) for k in a)
+
+
+def child_order(node: Node) -> list[str]:
+    """Canonical iteration order of *node*'s children."""
+    return list(node.children) if node.ordered else sorted(node.children)

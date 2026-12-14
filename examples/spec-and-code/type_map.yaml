@@ -1,0 +1,4 @@
+version: 1
+profile: standard
+pairs:
+  string/uuid: UUID4         # pydantic.UUID4

@@ -1,0 +1,33 @@
+- op: modified
+  selector: api:schemas/Payment
+  kind: openapi.schema
+  attr: deprecated
+  new: true
+- op: modified
+  selector: api:schemas/Payment
+  kind: openapi.schema
+  attr: doc
+  old: A payment.
+- op: modified
+  selector: api:schemas/Payment
+  kind: openapi.schema
+  attr: required
+  old:
+  - amount
+  - currency
+  new:
+  - amount
+  - currency
+  - method
+- op: modified
+  selector: api:schemas/Payment/amount
+  kind: openapi.property
+  attr: type
+  old: integer
+  new: number
+- op: removed
+  selector: api:schemas/Payment/legacy_ref
+  kind: openapi.property
+- op: added
+  selector: api:schemas/Payment/method
+  kind: openapi.property

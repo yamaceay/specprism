@@ -1,0 +1,13 @@
+api:
+  kind: openapi.namespace
+  children:
+    schemas:
+      kind: group
+      children:
+        Id: {kind: openapi.enum, attrs: {type: integer, required: 1, max: 10.0}}
+        Tags:
+          kind: openapi.array
+          ordered: true
+          children:
+            y: {kind: openapi.item}
+            x: {kind: openapi.item}

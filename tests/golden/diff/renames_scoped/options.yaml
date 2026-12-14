@@ -1,0 +1,5 @@
+# Open question 3 from the handoff: renames on for code:, off for api:.
+profile: standard
+rules:
+  - match: "code:**"
+    renames: {enabled: true, threshold: 0.7}

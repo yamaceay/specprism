@@ -1,0 +1,229 @@
+# Architecture and extending
+
+This page is for people who want to understand how specprism works inside,
+or add to it. It assumes no prior knowledge of the code. For using the tool,
+read the [Tutorial](tutorial.md).
+
+## The pipeline
+
+```
+ sources                 extract              compare                 explain & judge           report
+ ───────                 ───────              ───────                 ───────────────           ──────
+ openapi.yaml ─┐
+ src/**/*.py  ─┼─ extractors ─▶ Document ─▶ diff(A, B) ──┐
+ (git rev or   │   (plugins)    (one tree)  drift(B)  ───┴▶ Change[] ─▶ know-how ─▶ policy ─▶ Verdict ─▶ text / md / sarif / json
+  working tree)┘                                                    (explained?)  (severity)
+```
+
+1. **Extract.** Each configured *source* is turned into a tree of `Node`s
+   by an *extractor*; all of them hang under one root, one namespace each
+   (`api`, `code`, ...). That is a `Document`.
+2. **Compare.** `diff(A, B)` walks two documents and returns `Change`
+   records. `drift(knowhow, B)` compares linked nodes *within* B (spec vs
+   code) and returns `Change` records too, marked with `drift`.
+3. **Explain.** Know-how entries mark each change *explained*, *suppressed*
+   or *unexplained*.
+4. **Judge.** The policy gives each change a severity; the `Verdict` fails
+   when an unexplained change has a failing severity.
+5. **Report.** The verdict is rendered for people or machines.
+
+Only step 1 knows about source formats. Everything else sees the tree and
+selectors only ([ADR 0001](adr/0001-one-tree-and-plugins.md)).
+
+## Where things live
+
+```
+src/specprism/
+  cli.py              the `specprism` command (Typer); loads command-group plugins
+  core/
+    ir.py             Node, Document, SourceRef: the tree
+    selector.py       Selector ("api:schemas/Payment"), patterns ("api:schemas/*")
+    serialize.py      the tree as stable YAML (extract output, baselines)
+    config.py         specprism.yaml: Project, Source
+    gitio.py          Files: read sources from the working tree, a directory or a git revision
+    compare.py        diff settings: comparators, profiles, rename detection
+    diff.py           diff(A, B) -> list[Change]
+    knowhow.py        know-how files, explain(), drift(), lint
+    typemap.py        type equivalence for drift checks (OpenAPI <-> Python)
+    policy.py         severities, judge() -> Verdict
+    report.py         text, changes, json, md, sarif
+  extractors/
+    __init__.py       the Extractor interface, build(project, files) -> Document
+    openapi.py        OpenAPI 3.0 / 3.1
+    pyrules/          Python, driven by YAML rules (ast only, never imports code)
+  policies/*.yaml     built-in severity rules, one file per extractor
+  presets/*.rules.yaml  built-in pyrules rule files (pydantic, dataclasses, typer)
+  ai/                 experimental, optional: drafting with a model (docs/ai.md)
+tests/                pytest; golden files under tests/golden/
+examples/             runnable examples (see examples/README.md); also used by tests
+docs/                 this site; docs/adr/ holds the decision records
+```
+
+## The data contracts
+
+These types are what the parts exchange. They are Pydantic models.
+
+### `Node` and `Document` (`core/ir.py`)
+
+| field      | type                         | meaning |
+|------------|------------------------------|---------|
+| `kind`     | `str`                        | what the node is, prefixed by the extractor: `openapi.schema`, `py.field` |
+| `name`     | `str`                        | non-empty, unique among siblings; the selector segment |
+| `attrs`    | `dict[str, scalar \| list[scalar]]` | compared values; scalars are `str`, `int`, `float`, `bool`, `None` |
+| `children` | `dict[str, Node]`            | keyed by the child's `name` |
+| `ordered`  | `bool`                       | whether child order matters (e.g. function parameters) |
+| `source`   | `SourceRef \| None`          | `file`, `line`, `end_line`, for reports only; never compared |
+
+A `Document` is a root node whose children are namespaces;
+`Document.get(selector)` finds a node, `Document.walk()` visits all.
+
+### Selectors (`core/selector.py`)
+
+`namespace:seg/seg/...`, where segments are child names. Inside a segment,
+`~` is written `~0` and `/` is written `~1`. Patterns (know-how, policy,
+diff rules) add `*` (within a segment) and `**` (any depth).
+
+### `Change` (`core/diff.py`)
+
+| field | meaning |
+|-------|---------|
+| `op` | `added`, `removed`, `modified`, `moved`, `renamed` |
+| `selector` | where: in B, or in A for `removed` |
+| `kind` | the node's kind |
+| `attr`, `old`, `new` | for `modified`: which attr and its values; for `renamed` / `moved`: old and new selector / index |
+| `source_a`, `source_b` | source locations, if known |
+| `drift` | the id of the know-how entry, for a drift finding |
+
+### `Finding` and `Verdict` (`core/policy.py`)
+
+A `Finding` is a `Change` with its `status` (`explained`, `suppressed`,
+`unexplained`), `severity` (`info`, `warning`, `breaking`), and the ids,
+reasons and notes of the know-how that matched. A `Verdict` holds the
+findings, the violated `expect` entries and `fail_on`; `verdict.ok` decides
+the exit code.
+
+## Extension points
+
+| to add | implement | register under | example |
+|--------|-----------|----------------|---------|
+| a source format | an **extractor** class | `specprism.extractors` | below |
+| a set of Python rules | a `*.rules.yaml` file | `src/specprism/presets/` (built-in) or any path | `presets/pydantic.rules.yaml` |
+| default severities for a format | a policy YAML | `src/specprism/policies/<extractor>.yaml` | `policies/openapi.yaml` |
+| commands | a **Typer app** | `specprism.cli` | below |
+| a model provider *(experimental)* | a **provider** class | `specprism.providers` | [docs/ai.md](ai.md) |
+
+Entry points are declared in the `pyproject.toml` of the package that
+provides them, so extensions can live in their own packages.
+
+### An extractor
+
+```python
+class Extractor(Protocol):            # specprism.extractors.Extractor
+    id: str
+
+    def extract(self, source: Source, files: Files, root: Path) -> Node: ...
+```
+
+- `source` is the entry from `specprism.yaml`: `namespace`, `extractor`,
+  `path`, `include`, `exclude`, and every other key in `source.options`
+  (validate them with your own Pydantic model, `extra="forbid"`).
+- `files` reads the revision being extracted: `files.read(path)` and
+  `files.paths()`, with POSIX paths relative to the project root. Use it
+  instead of `open()`, so `--base origin/main` works without a checkout;
+  `specprism.core.gitio.select(paths, include, exclude)` applies globs.
+- `root` is the project directory in the working tree, for configuration
+  such as rule files (both sides of a diff use the same configuration).
+- Return the namespace node: `Node(kind="<id>.namespace", name=source.namespace)`.
+
+A complete extractor for `.env.example` files:
+
+```python
+from pathlib import Path
+
+from specprism.core.config import Source
+from specprism.core.gitio import Files
+from specprism.core.ir import Node, SourceRef
+
+
+class DotEnv:
+    """`.env.example` -> one node per variable, its default as an attr."""
+
+    id = "dotenv"
+
+    def extract(self, source: Source, files: Files, root: Path) -> Node:
+        ns = Node(kind="dotenv.namespace", name=source.namespace)
+        group = ns.add(Node(kind="dotenv.group", name="vars"))
+        for i, line in enumerate(files.read(source.path).splitlines(), start=1):
+            key, sep, value = line.partition("=")
+            if sep and not key.lstrip().startswith("#"):
+                group.add(Node(kind="dotenv.var", name=key.strip(), attrs={"default": value.strip()},
+                               source=SourceRef(file=source.path, line=i)))
+        return ns
+```
+
+```toml
+# pyproject.toml of the package that ships it
+[project.entry-points."specprism.extractors"]
+dotenv = "my_package.dotenv:DotEnv"
+```
+
+```yaml
+# specprism.yaml
+sources:
+  - {namespace: env, extractor: dotenv, path: .env.example}
+```
+
+Rules for extractors:
+
+- **Deterministic.** The same input gives byte-identical `extract` output,
+  whatever the file order or hash seed. Use names, not positions, as keys
+  wherever order does not matter; set `ordered=True` where it does.
+- **Canonical, cheaply.** Normalize what only looks different (sort sets,
+  drop defaults that mean "absent"), and document it in the module
+  docstring. Bigger normalizations go behind a profile or option
+  ([ADR 0002](adr/0002-configurable-sameness.md)).
+- **Kinds are prefixed** with the extractor id, so policies can target them.
+- **Problems are errors with locations** (`ValueError("file:line: ...")`);
+  the CLI turns them into exit code 2. Recoverable oddities are
+  `warnings.warn(...)`.
+- Ship a **policy** (`policies/<id>.yaml`) if some changes are breaking for
+  your format, and **golden tests** (`tests/golden/<id>/`).
+
+### A command group
+
+Any Typer app registered under `specprism.cli` becomes
+`specprism <name> ...`. If importing it raises `ImportError` (a missing
+optional dependency), it is left out. Helpers from `specprism.cli`:
+
+| helper | does |
+|--------|------|
+| `evaluate(specs=, base=, head=, config=, knowhow=, policy=, tuning=, check=)` | load A and B like `diff` / `check` do, diff, judge; returns `verdict`, `a`, `b`, `labels`, `knowhow` |
+| `write(text, output)` | print, or write to a file |
+| `errors` | decorator: expected failures print `error: ...` and exit 2 |
+| `show_hits(title, hits, limit)` | print pyrules matches |
+
+```python
+import typer
+
+from specprism.cli import errors, evaluate, write
+
+app = typer.Typer(help="Count changes by severity.")
+
+
+@app.command()
+@errors
+def count(base: str = typer.Option(..., "--base")) -> None:
+    """Print how many changes there are per severity since BASE."""
+    found = evaluate(base=base).verdict.findings
+    write("".join(f"{s}: {sum(f.severity == s for f in found)}\n" for s in ("breaking", "warning", "info")), None)
+```
+
+```toml
+[project.entry-points."specprism.cli"]
+stats = "my_package.cli:app"            # specprism stats count --base origin/main
+```
+
+### Using specprism from Python
+
+Everything the CLI does is available as functions; see
+[Tutorial, Python API](tutorial.md#11-python-api).

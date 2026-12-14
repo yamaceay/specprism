@@ -1,0 +1,11 @@
+openapi: 3.1.0
+info: {title: Strict, version: "1"}
+components:
+  schemas:
+    Nullable30: {type: string, nullable: true}
+    Nullable31: {type: [string, "null"]}
+    NullableAnyOf: {anyOf: [{type: string}, {type: "null"}]}
+    Enum: {enum: [b, a, c]}
+    Plain:
+      allOf:
+        - {type: object, properties: {a: {type: string}}}

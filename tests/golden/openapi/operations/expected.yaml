@@ -1,0 +1,498 @@
+api:
+  kind: openapi.api
+  attrs:
+    doc: An API.
+    openapi: 3.1.0
+    security:
+    - apiKey
+    - oauth2[read, write]
+    servers: '[{"url": "https://api.example.com/v1"}]'
+    title: Ops
+    version: '1'
+  children:
+    endpoints:
+      kind: openapi.group
+      children:
+        DELETE /pets/{id}:
+          kind: openapi.operation
+          attrs:
+            deprecated: true
+            security: []
+          children:
+            parameters:
+              kind: openapi.group
+              children:
+                header:
+                  kind: openapi.group
+                  children:
+                    x-trace:
+                      kind: openapi.parameter
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                path:
+                  kind: openapi.group
+                  children:
+                    id:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            responses:
+              kind: openapi.group
+              children:
+                '204':
+                  kind: openapi.response
+                  attrs:
+                    doc: Gone
+        GET /pets/{id}:
+          kind: openapi.operation
+          attrs:
+            operationId: getPet
+            tags:
+            - admin
+            - pets
+          children:
+            parameters:
+              kind: openapi.group
+              children:
+                cookie:
+                  kind: openapi.group
+                  children:
+                    session:
+                      kind: openapi.parameter
+                      children:
+                        content:
+                          kind: openapi.group
+                          children:
+                            application/json:
+                              kind: openapi.media
+                              children:
+                                schema:
+                                  kind: openapi.schema
+                                  attrs:
+                                    type: object
+                header:
+                  kind: openapi.group
+                  children:
+                    x-trace:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                path:
+                  kind: openapi.group
+                  children:
+                    id:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                query:
+                  kind: openapi.group
+                  children:
+                    limit:
+                      kind: openapi.parameter
+                      attrs:
+                        ref: api:parameters/Limit
+            responses:
+              kind: openapi.group
+              children:
+                '200':
+                  kind: openapi.response
+                  attrs:
+                    doc: OK
+                  children:
+                    content:
+                      kind: openapi.group
+                      children:
+                        application/json:
+                          kind: openapi.media
+                          children:
+                            schema:
+                              kind: openapi.schema
+                              attrs:
+                                ref: api:schemas/Pet
+                        application/xml:
+                          kind: openapi.media
+                          children:
+                            schema:
+                              kind: openapi.schema
+                              attrs:
+                                ref: api:schemas/Pet
+                    headers:
+                      kind: openapi.group
+                      children:
+                        x-rate-limit:
+                          kind: openapi.header
+                          children:
+                            schema:
+                              kind: openapi.schema
+                              attrs:
+                                type: integer
+                '404':
+                  kind: openapi.response
+                  attrs:
+                    ref: api:responses/NotFound
+                default:
+                  kind: openapi.response
+                  attrs:
+                    doc: Error
+        HEAD /pets/{id}:
+          kind: openapi.operation
+          children:
+            parameters:
+              kind: openapi.group
+              children:
+                header:
+                  kind: openapi.group
+                  children:
+                    x-trace:
+                      kind: openapi.parameter
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                path:
+                  kind: openapi.group
+                  children:
+                    id:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            responses:
+              kind: openapi.group
+              children:
+                '200':
+                  kind: openapi.response
+                  attrs:
+                    doc: Exists
+        OPTIONS /pets/{id}:
+          kind: openapi.operation
+          attrs:
+            security:
+            - anonymous
+          children:
+            parameters:
+              kind: openapi.group
+              children:
+                header:
+                  kind: openapi.group
+                  children:
+                    x-trace:
+                      kind: openapi.parameter
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                path:
+                  kind: openapi.group
+                  children:
+                    id:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            responses:
+              kind: openapi.group
+              children:
+                '200':
+                  kind: openapi.response
+                  attrs:
+                    doc: Allowed
+        PATCH /pets/{id}:
+          kind: openapi.operation
+          children:
+            callbacks:
+              kind: openapi.group
+              children:
+                onChange:
+                  kind: openapi.callback
+                  children:
+                    POST {$request.body#/callbackUrl}:
+                      kind: openapi.operation
+                      children:
+                        request:
+                          kind: openapi.request
+                          children:
+                            content:
+                              kind: openapi.group
+                              children:
+                                application/json:
+                                  kind: openapi.media
+                                  children:
+                                    schema:
+                                      kind: openapi.schema
+                                      attrs:
+                                        ref: api:schemas/Pet
+                        responses:
+                          kind: openapi.group
+                          children:
+                            '200':
+                              kind: openapi.response
+                              attrs:
+                                doc: Received
+            parameters:
+              kind: openapi.group
+              children:
+                header:
+                  kind: openapi.group
+                  children:
+                    x-trace:
+                      kind: openapi.parameter
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                path:
+                  kind: openapi.group
+                  children:
+                    id:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            request:
+              kind: openapi.request
+              children:
+                content:
+                  kind: openapi.group
+                  children:
+                    application/merge-patch+json:
+                      kind: openapi.media
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: object
+                    text/plain:
+                      kind: openapi.media
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            responses:
+              kind: openapi.group
+              children:
+                '200':
+                  kind: openapi.response
+                  attrs:
+                    doc: Patched
+        PUT /pets/{id}:
+          kind: openapi.operation
+          children:
+            parameters:
+              kind: openapi.group
+              children:
+                header:
+                  kind: openapi.group
+                  children:
+                    x-trace:
+                      kind: openapi.parameter
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                path:
+                  kind: openapi.group
+                  children:
+                    id:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            request:
+              kind: openapi.request
+              attrs:
+                ref: api:requestBodies/PetBody
+            responses:
+              kind: openapi.group
+              children:
+                '204':
+                  kind: openapi.response
+                  attrs:
+                    doc: Saved
+        TRACE /pets/{id}:
+          kind: openapi.operation
+          children:
+            parameters:
+              kind: openapi.group
+              children:
+                header:
+                  kind: openapi.group
+                  children:
+                    x-trace:
+                      kind: openapi.parameter
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                path:
+                  kind: openapi.group
+                  children:
+                    id:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            responses:
+              kind: openapi.group
+              children:
+                '200':
+                  kind: openapi.response
+                  attrs:
+                    doc: Echo
+    headers:
+      kind: openapi.group
+      children:
+        RateLimit:
+          kind: openapi.header
+          children:
+            schema:
+              kind: openapi.schema
+              attrs:
+                type: integer
+    parameters:
+      kind: openapi.group
+      children:
+        Limit:
+          kind: openapi.parameter
+          attrs:
+            in: query
+            name: limit
+          children:
+            schema:
+              kind: openapi.schema
+              attrs:
+                maximum: 100
+                type: integer
+    requestBodies:
+      kind: openapi.group
+      children:
+        PetBody:
+          kind: openapi.request
+          attrs:
+            required: true
+          children:
+            content:
+              kind: openapi.group
+              children:
+                application/json:
+                  kind: openapi.media
+                  children:
+                    schema:
+                      kind: openapi.schema
+                      attrs:
+                        ref: api:schemas/Pet
+    responses:
+      kind: openapi.group
+      children:
+        NotFound:
+          kind: openapi.response
+          attrs:
+            doc: Not found
+    schemas:
+      kind: openapi.group
+      children:
+        Pet:
+          kind: openapi.schema
+          attrs:
+            type: object
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                name:
+                  kind: openapi.property
+                  attrs:
+                    type: string
+    securitySchemes:
+      kind: openapi.group
+      children:
+        apiKey:
+          kind: openapi.securityScheme
+          attrs:
+            in: header
+            name: X-Key
+            type: apiKey
+        oauth2:
+          kind: openapi.securityScheme
+          attrs:
+            flows.clientCredentials.scopes.read: Read
+            flows.clientCredentials.scopes.write: Write
+            flows.clientCredentials.tokenUrl: https://auth.example.com/token
+            type: oauth2
+    tags:
+      kind: openapi.group
+      children:
+        pets:
+          kind: openapi.tag
+          attrs:
+            doc: Pet operations
+    webhooks:
+      kind: openapi.group
+      children:
+        POST petAdopted:
+          kind: openapi.operation
+          children:
+            request:
+              kind: openapi.request
+              children:
+                content:
+                  kind: openapi.group
+                  children:
+                    application/json:
+                      kind: openapi.media
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            ref: api:schemas/Pet
+            responses:
+              kind: openapi.group
+              children:
+                '200':
+                  kind: openapi.response
+                  attrs:
+                    doc: Received

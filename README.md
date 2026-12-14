@@ -1,12 +1,126 @@
 # specprism
 
-Normalize OpenAPI 3.x specs to a stable intermediate representation (IR) and diff them as plain YAML.
+**Know what changed in your API and code, why, and whether it may ship.**
 
-See [TUTORIAL.md](TUTORIAL.md) for full documentation.
+specprism reads your API specs (OpenAPI) and your code (Python) into one
+tree, compares two versions of it, lets your team record *why* things
+changed, and fails CI only on breaking changes nobody has explained. It also
+checks that the spec and the code agree with each other.
 
-## Quick start
+```
+openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by know-how? ─▶ how severe? ─▶ ✅ / ❌ + report
+```
+
+- **Structural, not textual.** Changes are reported per field and per
+  attribute, at stable addresses called *selectors*
+  (`api:schemas/Payment/properties/amount`), not as YAML line diffs.
+  Reordering, formatting and shared `$ref`s do not create noise.
+- **Know-how.** A small YAML file records intended changes, renames and
+  internal parts. Explained changes still show up in the report, with the
+  reason, but no longer fail the check.
+- **Spec ↔ code drift.** Link a schema to the model behind it, and
+  specprism reports where the two disagree (`amount: integer` in the spec,
+  `Decimal` in the code).
+- **Works where you already are.** Compares git revisions without a
+  checkout, writes Markdown for PR comments and SARIF for code scanning, and
+  exits non-zero for CI.
+
+## Install
+
+Python 3.11 or newer.
 
 ```bash
-uv sync
-uv run specprism diff spec_a.yaml spec_b.yaml
+uv tool install git+https://github.com/yamaceay/specprism    # or: pipx install git+https://...
+specprism --help
 ```
+
+## Try it in two minutes
+
+```bash
+git clone https://github.com/yamaceay/specprism && cd specprism && uv sync
+
+# Two versions of an API: 4 unexplained breaking changes -> exit 1
+uv run specprism check examples/payments_v1.yaml examples/payments_v2.yaml
+
+# The same, with the team's know-how: all explained -> exit 0
+uv run specprism check examples/payments_v1.yaml examples/payments_v2.yaml \
+    --knowhow examples/payments.knowhow.yaml
+
+# A spec and its Pydantic models: one field disagrees
+cd examples/spec-and-code && uv run specprism check -f text
+```
+
+More in [examples/README.md](examples/README.md).
+
+## Use it in your repository
+
+```bash
+specprism init                      # writes a starter specprism.yaml: list your sources
+specprism extract                   # look at the tree it builds
+specprism check --base origin/main  # your working tree vs main
+```
+
+`specprism.yaml` says what to read:
+
+```yaml
+version: 1
+sources:
+  - {namespace: api, extractor: openapi, path: openapi.yaml}
+  - {namespace: code, extractor: pyrules, include: ["src/**/*.py"], rules: [preset:pydantic]}
+knowhow: knowhow/                   # *.knowhow.yaml files
+```
+
+When `check` fails, either fix the change or explain it in `knowhow/`:
+
+```yaml
+version: 3
+entries:
+  - id: payment-method-oneof
+    kind: known_change
+    match: "api:schemas/PaymentMethod"
+    reason: Merged-fields object replaced by oneOf, so invalid combinations are rejected.
+    scope: new                      # applies to this pull request only, retires once merged
+```
+
+To run it on every pull request, see [docs/ci.md](docs/ci.md) (GitHub
+Actions, PR comment and code scanning).
+
+## Commands
+
+| command | does |
+|---------|------|
+| `specprism init` | write a starter `specprism.yaml` |
+| `specprism extract` | print the tree; `-o baseline.yaml` stores it as a baseline |
+| `specprism show SELECTOR` | print one node |
+| `specprism diff --base REV` | what changed (`-f text\|changes\|json\|md\|sarif`) |
+| `specprism check --base REV` | diff + know-how + policy (+ drift); exit 1 on unexplained breaking changes |
+| `specprism check` | without `--base`: spec ↔ code drift in the working tree |
+| `specprism knowhow lint\|stale\|migrate` | keep know-how files correct and current |
+| `specprism rules lint\|test` | write and try rules for Python code |
+
+`--base` and `--head` take a git revision, a directory or a stored
+baseline; `--head` defaults to the working tree. With two spec files
+instead of a project (`specprism check old.yaml new.yaml`), no
+configuration is needed. Exit codes: `0` ok, `1` check failed, `2` usage or
+configuration error.
+
+## Documentation
+
+| | |
+|---|---|
+| [Tutorial](TUTORIAL.md) | every feature: projects, selectors, extractors, diff settings, know-how, drift, policy, reports, Python API |
+| [Examples](examples/README.md) | runnable examples |
+| [CI](docs/ci.md) | GitHub Actions setup |
+| [Architecture and extending](docs/architecture.md) | how it works inside; how to add an extractor or commands |
+| [Decision records](docs/adr/README.md) | why it is built this way |
+| [Contributing](CONTRIBUTING.md) | setup, tests, style, pull requests |
+| [Changelog](CHANGELOG.md) | what changed in each release |
+
+## Status
+
+specprism is young (0.x): the tree, selectors and file formats are settling,
+and may still change between minor versions. Feedback and issues are welcome.
+
+*Experimental:* an optional extra can draft know-how entries and Python
+rules with a language model, checked before anything is kept; nothing above
+needs it. See [docs/ai.md](docs/ai.md).

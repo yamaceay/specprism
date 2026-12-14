@@ -1,0 +1,17 @@
+openapi: 3.0.3
+info: {title: Expand, version: "1"}
+paths:
+  /trees:
+    get:
+      responses:
+        "200":
+          content:
+            application/json: {schema: {$ref: "#/components/schemas/Tree"}}
+components:
+  schemas:
+    Tree:
+      type: object
+      properties:
+        label: {$ref: "#/components/schemas/Label", description: Sibling prose is kept.}
+        children: {type: array, items: {$ref: "#/components/schemas/Tree"}}
+    Label: {type: string, maxLength: 20}

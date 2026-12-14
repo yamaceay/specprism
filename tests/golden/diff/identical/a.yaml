@@ -1,0 +1,20 @@
+api:
+  kind: openapi.namespace
+  children:
+    schemas:
+      kind: group
+      children:
+        Payment:
+          kind: openapi.schema
+          attrs: {type: object, required: [amount, currency], doc: A payment.}
+          children:
+            amount: {kind: openapi.property, attrs: {type: integer, minimum: 0}}
+            currency: {kind: openapi.property, attrs: {type: string}}
+            legacy_ref:
+              kind: openapi.property
+              attrs: {type: string}
+              children:
+                nested: {kind: openapi.property, attrs: {type: string}}
+        Money:
+          kind: openapi.schema
+          attrs: {type: integer}

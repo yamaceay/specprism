@@ -1,0 +1,218 @@
+"""
+compare.py  -  Configurable notion of "the same" for the structural diff.
+
+Two questions decide what the diff reports, and both are configured here:
+
+1. **Value equality** -- are two attr values the same?  (``comparator``)
+2. **Identity** -- is a removed child + an added child really one renamed
+   thing?  (``renames``)
+
+Configuration
+-------------
+A :class:`DiffConfig` is a base *profile* plus an ordered list of *rules*.
+Rules are applied in order on top of the profile; for any question the
+**last** matching rule that sets the relevant field wins (CSS/gitignore style).
+
+.. code-block:: yaml
+
+    diff:
+      profile: standard          # strict | standard | lenient
+      rules:
+        - match: "api:**"        # selector pattern (see selector.py)
+          attrs: [doc]           # optional; omitted = every attr
+          compare: ignore
+        - match: "**"
+          attrs: [required, enum]
+          compare: set
+        - match: "code:**"       # renames apply to the *children* of matching nodes
+          renames: {enabled: true, threshold: 0.7}
+
+Comparators
+-----------
+``exact``     type-strict: ``1`` != ``1.0`` != ``True``; lists element-wise.
+``numeric``   like exact, but ints and floats compare by value (``1 == 1.0``);
+              bools stay distinct from numbers.
+``set``       lists compare as sets (order and duplicates ignored), elements
+              compared ``numeric``; non-lists fall back to ``numeric``.
+``casefold``  strings compare case-insensitively; otherwise ``numeric``.
+``ignore``    never reported.
+
+The pseudo-attrs ``@kind`` and ``@ordered`` go through the same lookup, so a
+rule can e.g. ignore kind changes under some subtree.
+
+Profiles
+--------
+``strict``    exact everywhere, no rename detection.
+``standard``  numeric everywhere, no rename detection.  (default)
+``lenient``   ``set`` everywhere (so scalars are numeric, lists unordered);
+              ``doc`` ignored; rename detection on (threshold 0.8).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .ir import AttrValue, same_value
+from .selector import Pattern, Selector, match, parse_pattern
+
+# ---------------------------------------------------------------------------
+# Comparators
+# ---------------------------------------------------------------------------
+
+class Compare(StrEnum):
+    EXACT = "exact"
+    NUMERIC = "numeric"
+    SET = "set"
+    CASEFOLD = "casefold"
+    IGNORE = "ignore"
+
+
+def _is_num(v: object) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _numeric(a: AttrValue, b: AttrValue) -> bool:
+    if isinstance(a, list) or isinstance(b, list):
+        return (isinstance(a, list) and isinstance(b, list) and len(a) == len(b)
+                and all(_numeric(x, y) for x, y in zip(a, b, strict=True)))
+    if _is_num(a) and _is_num(b):
+        return a == b
+    return same_value(a, b)
+
+
+def _set(a: AttrValue, b: AttrValue) -> bool:
+    if isinstance(a, list) and isinstance(b, list):
+        return (all(any(_numeric(x, y) for y in b) for x in a)
+                and all(any(_numeric(x, y) for x in a) for y in b))
+    return _numeric(a, b)
+
+
+def _casefold(a: AttrValue, b: AttrValue) -> bool:
+    if isinstance(a, str) and isinstance(b, str):
+        return a.casefold() == b.casefold()
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_casefold(x, y) for x, y in zip(a, b, strict=True))
+    return _numeric(a, b)
+
+
+COMPARATORS: dict[Compare, Callable[[AttrValue, AttrValue], bool]] = {
+    Compare.EXACT: same_value,
+    Compare.NUMERIC: _numeric,
+    Compare.SET: _set,
+    Compare.CASEFOLD: _casefold,
+    Compare.IGNORE: lambda a, b: True,
+}
+
+
+# ---------------------------------------------------------------------------
+# Config models
+# ---------------------------------------------------------------------------
+
+class RenameSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = True
+    threshold: float = Field(0.8, ge=0.0, le=1.0)
+
+
+class DiffRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    match: str
+    attrs: list[str] | None = None        # None = all attrs
+    compare: Compare | None = None
+    renames: RenameSettings | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> DiffRule:
+        parse_pattern(self.match)          # raises SelectorError on bad patterns
+        if self.compare is None and self.renames is None:
+            raise ValueError(f"rule {self.match!r}: set 'compare' and/or 'renames'")
+        if self.attrs is not None and self.compare is None:
+            raise ValueError(f"rule {self.match!r}: 'attrs' needs 'compare'")
+        return self
+
+
+ProfileName = Literal["strict", "standard", "lenient"]
+
+_OFF = RenameSettings(enabled=False)
+
+PROFILES: dict[str, tuple[Compare, RenameSettings, list[DiffRule]]] = {
+    "strict": (Compare.EXACT, _OFF, []),
+    "standard": (Compare.NUMERIC, _OFF, []),
+    "lenient": (
+        Compare.SET,           # lists as sets; scalars fall back to numeric
+        RenameSettings(enabled=True, threshold=0.8),
+        [DiffRule(match="**", attrs=["doc"], compare=Compare.IGNORE)],
+    ),
+}
+
+
+class DiffConfig(BaseModel):
+    """User-facing diff configuration (the ``diff:`` section of specprism.yaml)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    profile: ProfileName = "standard"
+    rules: list[DiffRule] = []
+
+    # -- convenience constructors ------------------------------------------
+
+    @classmethod
+    def strict(cls) -> DiffConfig:
+        return cls(profile="strict")
+
+    def with_rules(self, *rules: DiffRule) -> DiffConfig:
+        return self.model_copy(update={"rules": [*self.rules, *rules]})
+
+    def ignoring(self, *attrs: str) -> DiffConfig:
+        """Equivalent of ``--ignore-attr``: ignore *attrs* everywhere."""
+        if not attrs:
+            return self
+        return self.with_rules(DiffRule(match="**", attrs=list(attrs), compare=Compare.IGNORE))
+
+    def resolve(self) -> DiffOptions:
+        default_compare, default_renames, profile_rules = PROFILES[self.profile]
+        return DiffOptions(default_compare, default_renames, [*profile_rules, *self.rules])
+
+
+class DiffOptions:
+    """Resolved, query-able form of a :class:`DiffConfig`."""
+
+    def __init__(self, default_compare: Compare, default_renames: RenameSettings,
+                 rules: list[DiffRule]) -> None:
+        self.default_compare = default_compare
+        self.default_renames = default_renames
+        self._rules: list[tuple[Pattern, DiffRule]] = [(parse_pattern(r.match), r) for r in rules]
+        self._compare_rules = [(p, r) for p, r in self._rules if r.compare is not None]
+        self._rename_rules = [(p, r) for p, r in self._rules if r.renames is not None]
+        self.any_renames = default_renames.enabled or any(
+            r.renames.enabled for _, r in self._rename_rules)
+
+    def compare_mode(self, sel: Selector, attr: str) -> Compare:
+        mode = self.default_compare
+        for pat, rule in self._compare_rules:
+            if (rule.attrs is None or attr in rule.attrs) and match(pat, sel):
+                mode = rule.compare  # type: ignore[assignment]
+        return mode
+
+    def same(self, sel: Selector, attr: str, a: AttrValue, b: AttrValue) -> bool:
+        return COMPARATORS[self.compare_mode(sel, attr)](a, b)
+
+    def renames(self, parent: Selector | None) -> RenameSettings:
+        """Rename settings for the children of *parent* (None = the root)."""
+        settings = self.default_renames
+        if parent is None:
+            return settings
+        for pat, rule in self._rename_rules:
+            if match(pat, parent):
+                settings = rule.renames  # type: ignore[assignment]
+        return settings
+
+
+DEFAULT = DiffConfig().resolve()
+STRICT = DiffConfig.strict().resolve()

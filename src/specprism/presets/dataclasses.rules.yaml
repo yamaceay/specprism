@@ -1,0 +1,13 @@
+# Standard-library dataclasses (`@dataclass`, `@dataclass(frozen=True)`, `@dataclasses.dataclass`).
+version: 1
+rules:
+  - id: dataclasses
+    group: dataclasses
+    match:
+      node: class
+      decorated_with_any: [dataclasses.dataclass]
+    attrs:
+      bases: "{bases}"
+    collect:
+      fields: annotated_assignments
+      methods: public_methods

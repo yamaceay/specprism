@@ -1,0 +1,12 @@
+# Typer commands: functions decorated with `<app>.command(...)`, with their parameters.
+version: 1
+rules:
+  - id: typer-commands
+    group: commands
+    match:
+      node: function
+      decorated_with_any: ["*.command"]
+    attrs:
+      command: "{decorator_arg:*.command:0}"
+    collect:
+      params: function_signature

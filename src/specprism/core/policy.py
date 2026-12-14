@@ -1,0 +1,198 @@
+"""
+policy.py  -  Severity per change, and the verdict that drives the exit code.
+
+.. code-block:: yaml
+
+    version: 1
+    defaults: true              # start from the built-in policies (specprism/policies/*.yaml)
+    rules:
+      - match: "api:endpoints/*/request/**"    # selector pattern, default "**"
+        when:                                   # every given condition must hold
+          op: added                             # one op or a list
+          kind: "openapi.*"                     # glob(s) on the node kind
+          attr: [type, format]                  # for "modified": which attr
+          attr_old: {required: true}            # attrs of the node in A
+          attr_new: {required: true}            # attrs of the node in B (for a group:
+                                                #   of any member it holds)
+          drift: false                          # true: the rule is for drift findings
+        severity: breaking                      # info | warning | breaking
+    fail_on: [breaking]
+    drift_severity: breaking
+
+Rules are applied in order on top of the built-in ones and the **last**
+matching rule wins, as in :mod:`.compare`; a change no rule matches is
+``info``.  Drift findings (:func:`.knowhow.drift`) start at
+``drift_severity`` instead, and only rules with ``drift: true`` apply to
+them; for them ``attr_old`` and ``attr_new`` both read B, where both sides
+live.  Built-in rules only name their own kinds (``openapi.*``), so they
+are namespace-independent and can always be loaded.
+
+Verdict: a change fails the check when its know-how status is
+``unexplained`` and its severity is in ``fail_on``; a violated ``expect``
+entry always fails it.
+"""
+
+from __future__ import annotations
+
+from fnmatch import fnmatchcase
+from functools import cache
+from importlib.resources import files
+from pathlib import Path
+from typing import Annotated, Literal
+
+import yaml
+from pydantic import BaseModel, BeforeValidator, ConfigDict
+
+from .compare import COMPARATORS, Compare
+from .diff import Change, Op
+from .ir import AttrValue, Document, Node
+from .knowhow import Knowhow, PatternText, Status, explain, violations
+from .selector import parse, parse_pattern
+
+Severity = Literal["info", "warning", "breaking"]
+SEVERITIES: tuple[Severity, ...] = ("breaking", "warning", "info")
+
+
+def _listify(v: object) -> object:
+    return [v] if isinstance(v, str) else v
+
+
+Many = Annotated[list[str], BeforeValidator(_listify)]
+ManyOps = Annotated[list[Op], BeforeValidator(_listify)]
+
+
+class When(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    op: ManyOps | None = None
+    kind: Many | None = None
+    attr: Many | None = None
+    attr_old: dict[str, AttrValue] = {}
+    attr_new: dict[str, AttrValue] = {}
+    drift: bool = False
+
+
+class Rule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    match: PatternText = "**"
+    when: When = When()
+    severity: Severity
+
+
+class Policy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    defaults: bool = True
+    rules: list[Rule] = []
+    fail_on: list[Severity] = ["breaking"]
+    drift_severity: Severity = "breaking"
+
+    @classmethod
+    def load(cls, path: str | Path | None = None) -> Policy:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) if path else None
+        return cls.model_validate(data or {})
+
+    def effective_rules(self) -> list[Rule]:
+        return [*builtin_rules(), *self.rules] if self.defaults else self.rules
+
+    def severity(self, change: Change, a: Document, b: Document) -> Severity:
+        drift = change.drift is not None
+        found: Severity = self.drift_severity if drift else "info"
+        for rule in self.effective_rules():
+            if rule.when.drift == drift and _applies(rule, change, b if drift else a, b):
+                found = rule.severity
+        return found
+
+
+@cache
+def builtin_rules() -> tuple[Rule, ...]:
+    return tuple(
+        rule
+        for f in sorted(files("specprism.policies").iterdir(), key=lambda f: f.name)
+        if f.name.endswith(".yaml")
+        for rule in Policy.model_validate(yaml.safe_load(f.read_text(encoding="utf-8"))).rules
+    )
+
+
+def _members(node: Node | None) -> list[Node]:
+    """*node*, or for a grouping node the members it holds (through nested groups)."""
+    if node is None:
+        return []
+    if not _is_group(node):
+        return [node]
+    return [m for c in node.children.values() for m in _members(c)]
+
+
+def _is_group(node: Node) -> bool:
+    return node.kind == "group" or node.kind.endswith(".group")
+
+
+def _has(node: Node | None, wanted: dict[str, AttrValue]) -> bool:
+    """True if *node* (or, for a group, any member) has all *wanted* attrs."""
+    same = COMPARATORS[Compare.NUMERIC]
+    return any(all(k in n.attrs and same(n.attrs[k], v) for k, v in wanted.items())
+               for n in _members(node))
+
+
+def _applies(rule: Rule, change: Change, a: Document, b: Document) -> bool:
+    w = rule.when
+    if w.op is not None and change.op not in w.op:
+        return False
+    if w.kind is not None and not any(fnmatchcase(change.kind, k) for k in w.kind):
+        return False
+    if w.attr is not None and change.attr not in w.attr:
+        return False
+    if not parse_pattern(rule.match).matches(parse(change.selector)):
+        return False
+    old = change.old if change.op == "renamed" else change.selector
+    if w.attr_old and not _has(a.get(old), w.attr_old):
+        return False
+    return not (w.attr_new and (change.op == "removed" or not _has(b.get(change.selector), w.attr_new)))
+
+
+# ---------------------------------------------------------------------------
+# Verdict
+# ---------------------------------------------------------------------------
+
+class Finding(BaseModel):
+    change: Change
+    status: Status
+    severity: Severity
+    knowhow: list[str] = []          # ids of the explaining / suppressing entries
+    reasons: list[str] = []
+    notes: list[str] = []
+
+    @property
+    def namespace(self) -> str:
+        return parse(self.change.selector).namespace
+
+
+class Verdict(BaseModel):
+    findings: list[Finding]
+    violations: list[str] = []
+    fail_on: list[Severity] = ["breaking"]
+
+    @property
+    def failing(self) -> list[Finding]:
+        return [f for f in self.findings if f.status == "unexplained" and f.severity in self.fail_on]
+
+    @property
+    def ok(self) -> bool:
+        return not self.failing and not self.violations
+
+
+def judge(changes: list[Change], a: Document, b: Document,
+          knowhow: Knowhow | None = None, policy: Policy | None = None) -> Verdict:
+    knowhow, policy = knowhow or Knowhow(), policy or Policy()
+    findings = []
+    for c in changes:
+        ex = explain(c, knowhow, a, b)
+        findings.append(Finding(
+            change=c, status=ex.status, severity=policy.severity(c, a, b),
+            knowhow=[e.id for e in ex.by],
+            reasons=[r.strip() for e in ex.by if (r := e.reason)],
+            notes=[n.text.strip() for n in ex.notes],
+        ))
+    return Verdict(findings=findings, violations=violations(knowhow, b), fail_on=policy.fail_on)

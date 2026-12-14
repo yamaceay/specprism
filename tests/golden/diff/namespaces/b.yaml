@@ -1,0 +1,2 @@
+api: {kind: openapi.namespace, children: {schemas: {kind: group}}}
+code: {kind: pyrules.namespace, children: {models: {kind: group}}}

@@ -1,5 +1,5 @@
 site_name: specprism
-site_description: Normalize OpenAPI 3.x specs to a stable IR and diff them as plain YAML. Annotate known changes, surface the rest.
+site_description: Extract specs into one canonical tree, diff it, explain it with know-how, and gate CI on what is left.
 site_url: https://yamaceay.github.io/specprism/
 repo_url: https://github.com/yamaceay/specprism
 repo_name: specprism
@@ -34,4 +34,16 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Examples: examples.md
   - Tutorial: tutorial.md
+  - CI: ci.md
+  - Architecture and extending: architecture.md
+  - Decision records:
+      - adr/README.md
+      - adr/0001-one-tree-and-plugins.md
+      - adr/0002-configurable-sameness.md
+      - adr/0003-know-how-lifecycle.md
+      - adr/0004-ai-drafting-is-an-experimental-extra.md
+  - Contributing: contributing.md
+  - Experimental:
+      - Drafting with a model: ai.md

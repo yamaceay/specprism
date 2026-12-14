@@ -1,0 +1,208 @@
+"""
+test_openapi.py  -  OpenAPI extractor: golden extractions + targeted behaviour.
+
+Golden cases live in tests/golden/openapi/<case>/{input.yaml, expected.yaml}
+plus an optional config.yaml (an OpenAPIConfig).
+Regenerate with ``pytest --update-golden`` and review the git diff.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from specprism.core.diff import diff
+from specprism.core.ir import Document
+from specprism.core.serialize import dump, dump_obj
+from specprism.extractors.openapi import OpenAPIConfig, extract, extract_file, load_spec
+
+ROOT = Path(__file__).parent.parent
+GOLDEN = Path(__file__).parent / "golden" / "openapi"
+CASES = sorted(p.name for p in GOLDEN.iterdir() if p.is_dir() and (p / "input.yaml").exists())
+
+
+def _check_golden(path: Path, actual: str, update: bool) -> None:
+    if update or not path.exists():
+        path.write_text(actual, encoding="utf-8")
+        if not update:
+            pytest.fail(f"wrote missing golden file {path}; review and re-run")
+    assert actual == path.read_text(encoding="utf-8")
+
+
+def _config(case: Path) -> OpenAPIConfig:
+    path = case / "config.yaml"
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return OpenAPIConfig.model_validate(raw)
+
+
+def _doc(spec: dict[str, Any], config: OpenAPIConfig | None = None) -> Document:
+    return Document.new(extract(spec, config))
+
+
+def _spec(schemas: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return {"openapi": "3.1.0", "info": {"title": "t", "version": "1"},
+            "components": {"schemas": schemas}, **extra}
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_golden_extract(case: str, update_golden: bool) -> None:
+    d = GOLDEN / case
+    doc = extract_file(d / "input.yaml", _config(d))
+    _check_golden(d / "expected.yaml", dump(doc), update_golden)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_diff_with_itself_is_empty(case: str) -> None:
+    d = GOLDEN / case
+    assert diff(extract_file(d / "input.yaml", _config(d)), extract_file(d / "input.yaml", _config(d))) == []
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_extraction_ignores_mapping_order(case: str) -> None:
+    def shuffle(x: Any, rng: random.Random) -> Any:
+        if isinstance(x, dict):
+            items = list(x.items())
+            rng.shuffle(items)
+            return {k: shuffle(v, rng) for k, v in items}
+        return [shuffle(v, rng) for v in x] if isinstance(x, list) else x
+
+    d = GOLDEN / case
+    spec = load_spec(d / "input.yaml")
+    expected = dump(_doc(spec, _config(d)))
+    for seed in range(3):
+        assert dump(_doc(shuffle(spec, random.Random(seed)), _config(d))) == expected
+
+
+# ---------------------------------------------------------------------------
+# Acceptance criteria (handoff §11, phase 2)
+# ---------------------------------------------------------------------------
+
+def test_reordering_oneof_variants_is_not_a_change() -> None:
+    variants = [{"$ref": "#/components/schemas/A"}, {"title": "B", "type": "object"},
+                {"type": "string"}, {"type": "null"}]
+    schemas = {"A": {"type": "object"}}
+    a = _doc(_spec({**schemas, "U": {"oneOf": variants}}))
+    b = _doc(_spec({**schemas, "U": {"oneOf": variants[::-1]}}))
+    assert diff(a, b) == []
+
+
+def test_components_are_emitted_once_and_referenced() -> None:
+    doc = extract_file(ROOT / "examples/payments_v2.yaml")
+    assert doc.get("api:schemas/Payment/properties/amount").attrs["ref"] == "api:schemas/Money"
+    assert not doc.get("api:schemas/Payment/properties/amount").children
+
+
+def test_expand_refs_inlines_components_and_stops_at_cycles() -> None:
+    spec = _spec({"Tree": {"type": "object", "properties": {"kids": {
+        "type": "array", "items": {"$ref": "#/components/schemas/Tree"}}}}})
+    doc = _doc(spec, OpenAPIConfig(rules=[{"match": "**", "expand_refs": True}]))
+    assert doc.get("api:schemas/Tree/properties/kids/items/properties/kids/items").attrs == {
+        "ref": "api:schemas/Tree"}
+
+
+V1_CHANGED_LINES = 500   # `specprism diff examples/payments_v{1,2}.yaml` in 0.1.1
+
+
+def test_payments_diff_is_smaller_than_v1(update_golden: bool) -> None:
+    a, b = (extract_file(ROOT / f"examples/payments_v{i}.yaml") for i in (1, 2))
+    changes = diff(a, b)
+    assert 0 < len(changes) < V1_CHANGED_LINES
+
+    obj = [c.model_dump(exclude_none=True, exclude={"source_a", "source_b"}) for c in changes]
+    _check_golden(GOLDEN / "payments.changes.yaml", dump_obj(obj), update_golden)
+
+
+# ---------------------------------------------------------------------------
+# Canonicalization
+# ---------------------------------------------------------------------------
+
+def test_null_forms_are_equivalent() -> None:
+    forms = [
+        {"type": "string", "nullable": True},
+        {"type": ["string", "null"]},
+        {"type": ["null", "string"]},
+        {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        {"oneOf": [{"type": "null"}, {"type": "string"}]},
+    ]
+    nodes = [_doc(_spec({"S": f})).get("api:schemas/S") for f in forms]
+    assert all(n == nodes[0] for n in nodes)
+    assert nodes[0].attrs == {"type": "string", "nullable": True}
+
+
+def test_strict_profile_keeps_null_forms_apart() -> None:
+    strict = OpenAPIConfig(profile="strict")
+    a = _doc(_spec({"S": {"type": "string", "nullable": True}}), strict)
+    b = _doc(_spec({"S": {"type": ["string", "null"]}}), strict)
+    assert diff(a, b)
+
+
+def test_property_named_description_is_kept() -> None:
+    doc = _doc(_spec({"S": {"type": "object", "description": "prose",
+                            "properties": {"description": {"type": "string"}}}}))
+    assert doc.get("api:schemas/S").attrs["doc"] == "prose"
+    assert doc.get("api:schemas/S/properties/description").attrs == {"type": "string"}
+
+
+def test_numbers_keep_their_type() -> None:
+    attrs = _doc(_spec({"S": {"type": "integer", "minimum": 0, "maximum": 2.5}})).get("api:schemas/S").attrs
+    assert type(attrs["minimum"]) is int and type(attrs["maximum"]) is float
+
+
+def test_false_defaults_equal_absence() -> None:
+    a = _doc(_spec({"S": {"type": "string", "deprecated": False, "readOnly": False}}))
+    b = _doc(_spec({"S": {"type": "string"}}))
+    assert diff(a, b) == []
+
+
+def test_path_parameters_are_merged_and_overridden() -> None:
+    spec = _spec({}, paths={"/x/{id}": {
+        "parameters": [{"name": "id", "in": "path", "required": True},
+                       {"name": "q", "in": "query"}],
+        "get": {"parameters": [{"name": "q", "in": "query", "required": True}], "responses": {}},
+    }})
+    doc = _doc(spec)
+    assert doc.get("api:endpoints/GET ~1x~1{id}/parameters/path/id").attrs == {"required": True}
+    assert doc.get("api:endpoints/GET ~1x~1{id}/parameters/query/q").attrs == {"required": True}
+
+
+def test_scoped_rule_overrides_profile() -> None:
+    spec = _spec({"E": {"enum": ["b", "a"]}, "F": {"enum": ["b", "a"]}})
+    doc = _doc(spec, OpenAPIConfig(rules=[{"match": "api:schemas/F", "sort_enums": False}]))
+    assert doc.get("api:schemas/E").attrs["enum"] == ["a", "b"]
+    assert doc.get("api:schemas/F").attrs["enum"] == ["b", "a"]
+
+
+def test_namespace_is_configurable() -> None:
+    doc = _doc(_spec({"S": {"type": "string"}, "T": {"$ref": "#/components/schemas/S"}}),
+               OpenAPIConfig(namespace="pub"))
+    assert doc.get("pub:schemas/T").attrs == {"ref": "pub:schemas/S"}
+
+
+# ---------------------------------------------------------------------------
+# Loading
+# ---------------------------------------------------------------------------
+
+def test_nodes_carry_yaml_source_lines() -> None:
+    doc = extract_file(ROOT / "examples/payments_v2.yaml")
+    lines = (ROOT / "examples/payments_v2.yaml").read_text().splitlines()
+    for sel, needle in [("api:schemas/Money", "Money:"), ("api:schemas/Money/properties/amount", "amount:"),
+                        ("api:endpoints/POST ~1payments", "post:")]:
+        src = doc.get(sel).source
+        assert src.file.endswith("payments_v2.yaml")
+        assert needle in lines[src.line - 2] + lines[src.line - 1]   # key line or first body line
+
+
+def test_load_json_and_reject_non_openapi(tmp_path: Path) -> None:
+    spec = _spec({"S": {"type": "number", "minimum": 1e5}})
+    (tmp_path / "s.json").write_text(json.dumps(spec))
+    assert extract_file(tmp_path / "s.json").get("api:schemas/S").attrs["minimum"] == 1e5
+
+    (tmp_path / "old.yaml").write_text("swagger: '2.0'\n")
+    with pytest.raises(ValueError, match="not an OpenAPI 3.x document"):
+        load_spec(tmp_path / "old.yaml")
+

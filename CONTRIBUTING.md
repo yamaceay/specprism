@@ -1,0 +1,88 @@
+# Contributing to specprism
+
+Thanks for helping. This page tells you how to set up, what a good change
+looks like, and how to get it merged. How the code fits together, and the
+interfaces you can implement, are in
+[docs/architecture.md](docs/architecture.md).
+
+## Set up
+
+You need Python 3.11+, git and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/yamaceay/specprism && cd specprism
+uv sync                          # the package and the dev tools
+uv run pytest                    # all tests (the experimental AI tests skip)
+uv run ruff check src tests      # lint
+uv run mkdocs serve              # the docs site at http://127.0.0.1:8000
+```
+
+The experimental AI layer needs `uv sync --extra ai` to be tested; its tests
+use a fake model and never call the network.
+
+## Where to start
+
+- **A bug:** add a failing test first, then fix it.
+- **A new source format:** write an extractor
+  ([how](docs/architecture.md#an-extractor)), with golden tests.
+- **Python projects your rules do not cover:** add a preset in
+  `src/specprism/presets/`, or improve a built-in one.
+- **New behaviour in comparing, explaining or judging:** open an issue
+  first; these change what users rely on, and may need a decision record.
+
+## What a good change looks like
+
+- **Small and complete:** code, tests and docs together, in one pull request
+  per topic.
+- **Tests.** Every behaviour has a test. Extractors have golden tests
+  (`tests/golden/<case>/`); rewrite the expected files with
+  `uv run pytest --update-golden` and review the diff. CLI tests assert exit
+  codes. Examples in `examples/` are run by the tests, so keep them working.
+- **Deterministic output.** The same input gives the same bytes: no reliance
+  on dict or file order, hash seeds or the current time.
+- **Configurable, not hard-coded.** If teams could disagree about whether two
+  things are "the same", make it a profile or rule option and keep today's
+  behaviour as the default ([ADR 0002](docs/adr/0002-configurable-sameness.md)).
+- **The core stays offline and model-free.** Nothing under `core/`,
+  `extractors/` or `cli.py` imports `specprism.ai`
+  ([ADR 0004](docs/adr/0004-ai-drafting-is-an-experimental-extra.md)).
+- **Errors say where.** Configuration and parse errors are `ValueError`s with
+  the file (and line); the CLI reports them with exit code 2.
+
+### Code style
+
+- Every module starts with a docstring: its name, one line on what it does,
+  then the format or rules it implements. Users read these; keep them true.
+- Modern, typed Python (3.11+, `from __future__ import annotations`,
+  `X | None`, `match` where it reads better).
+- Configuration models are Pydantic with `extra="forbid"`, so typos in YAML
+  are errors.
+- Short, plain names and small functions; no dead code, no speculative
+  options. Comments say *why*, not *what*.
+- `ruff check` passes.
+
+### Docs
+
+User-facing changes update `TUTORIAL.md` (it is also the docs site's
+tutorial page) and, for interfaces, [docs/architecture.md](docs/architecture.md).
+`uv run mkdocs build --strict` must pass.
+
+### Decision records
+
+Add one under [docs/adr/](docs/adr/README.md) when a change alters an
+interface, a default, or a promise to users: context, decision,
+consequences, in a page or less.
+
+## Commits and pull requests
+
+- Branch from `master`; one topic per branch.
+- Commit messages: a short imperative subject (`Add a dotenv extractor`),
+  a blank line, then what changed and why.
+- Before you open the pull request:
+
+  ```bash
+  uv run pytest && uv run ruff check src tests && uv run mkdocs build --strict
+  ```
+
+- In the description, say what changes for users and how you tested it.
+  Mention follow-ups you left out on purpose.

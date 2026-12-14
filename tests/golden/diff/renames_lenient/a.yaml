@@ -1,0 +1,19 @@
+api:
+  kind: openapi.namespace
+  children:
+    schemas:
+      kind: group
+      children:
+        PaymentRequest:
+          kind: openapi.schema
+          attrs: {type: object, required: [amount, currency], doc: Old doc.}
+          children:
+            amount: {kind: openapi.property, attrs: {type: integer}}
+            currency: {kind: openapi.property, attrs: {type: string}}
+            note: {kind: openapi.property, attrs: {type: string}}
+        Refund:
+          kind: openapi.schema
+          attrs: {type: object}
+          children:
+            reason: {kind: openapi.property, attrs: {type: string}}
+        EmptyA: {kind: openapi.schema}

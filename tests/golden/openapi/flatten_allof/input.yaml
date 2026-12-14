@@ -1,0 +1,18 @@
+openapi: 3.0.3
+info: {title: Flatten, version: "1"}
+components:
+  schemas:
+    Base: {type: object, required: [id], properties: {id: {type: string}}}
+    Plain:
+      description: Merged.
+      allOf:
+        - {type: object, required: [a], properties: {a: {type: string}}, description: First.}
+        - {type: object, required: [b], properties: {b: {type: integer}}, description: Second.}
+    Clash:
+      allOf:
+        - {type: object, properties: {a: {type: string}}}
+        - {type: object, properties: {a: {type: integer}}}
+    WithRef:
+      allOf:
+        - $ref: "#/components/schemas/Base"
+        - {type: object, properties: {extra: {type: string}}}

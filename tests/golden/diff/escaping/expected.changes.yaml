@@ -1,0 +1,15 @@
+- op: modified
+  selector: api:endpoints/GET ~1files~1{path~0}
+  kind: openapi.endpoint
+  attr: deprecated
+  old: false
+  new: true
+- op: added
+  selector: api:endpoints/GET ~1v1.0~1health
+  kind: openapi.endpoint
+- op: modified
+  selector: api:endpoints/POST ~1payments/request
+  kind: openapi.body
+  attr: media
+  old: application/json
+  new: application/json; charset=utf-8

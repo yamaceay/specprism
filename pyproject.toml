@@ -4,28 +4,70 @@ build-backend = "hatchling.build"
 
 [project]
 name = "specprism"
-version = "0.1.0"
-description = "Normalize OpenAPI specs to a stable IR and diff them."
+version = "0.2.0"
+description = "Know what changed in your API and code, why, and whether it may ship."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
+keywords = ["openapi", "api", "diff", "breaking-changes", "ci", "pydantic"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = [
     "pydantic>=2.0",
     "pyyaml>=6.0",
     "typer>=0.12",
 ]
 
+[project.urls]
+Homepage = "https://github.com/yamaceay/specprism"
+Documentation = "https://yamaceay.github.io/specprism/"
+Issues = "https://github.com/yamaceay/specprism/issues"
+Changelog = "https://github.com/yamaceay/specprism/blob/master/CHANGELOG.md"
+
+[project.optional-dependencies]
+ai = ["anthropic>=2.20"]          # experimental: `specprism ai` drafting commands (docs/ai.md)
+
 [project.scripts]
-specprism = "openapi_comparator.cli:app"
+specprism = "specprism.cli:main"
+
+[project.entry-points."specprism.extractors"]
+openapi = "specprism.extractors.openapi:OpenAPI"
+pyrules = "specprism.extractors.pyrules:PyRules"
+
+[project.entry-points."specprism.cli"]
+ai = "specprism.ai.cli:app"
+
+[project.entry-points."specprism.providers"]
+anthropic = "specprism.ai.anthropic:Anthropic"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/openapi_comparator"]
+packages = ["src/specprism"]
 
 [dependency-groups]
 dev = [
     "pytest>=7",
     "mkdocs-material>=9",
     "mkdocs-include-markdown-plugin>=6",
+    "hypothesis>=6.173.3",
+    "ruff>=0.6",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["tests/golden", "examples"]   # fixtures: old-style Python on purpose
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "RUF100"]

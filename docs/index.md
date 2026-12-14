@@ -1,53 +1,29 @@
 # specprism
 
-**Normalize OpenAPI 3.x specs to a stable IR and diff them as plain YAML.**
-Annotate known changes, surface the rest.
+**Know what changed in your API and code, why, and whether it may ship.**
 
----
-
-## What it does
-
-specprism resolves all `$ref` references, normalizes combiners (`oneOf`, `anyOf`, `allOf`),
-and unifies nullable patterns into a typed intermediate representation (IR).
-The IR serializes to YAML in deterministic key order, so two specs that are
-semantically identical produce an empty diff regardless of formatting.
+specprism reads your API specs (OpenAPI) and your code (Python) into one
+tree, compares two versions of it, lets your team record *why* things
+changed, and fails CI only on breaking changes nobody has explained. It also
+checks that the spec and the code agree with each other.
 
 ```
-OpenAPI JSON/YAML  ->  SpecIR (Pydantic)  ->  stable YAML  ->  unified diff
+openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by know-how? ─▶ how severe? ─▶ ✅ / ❌ + report
 ```
 
-A **know-how file** lets you annotate IR paths with domain knowledge:
-explain what a node is, mark a change as intentional, declare two paths
-equivalent across versions, or suppress internal schemas from the diff.
-
----
-
-## Quick start
+## Install
 
 ```bash
-git clone https://github.com/your-username/specprism
-cd specprism
-uv sync
-uv run specprism diff examples/payments_v1.yaml examples/payments_v2.yaml
+uv tool install git+https://github.com/yamaceay/specprism    # Python 3.11+
 ```
 
-With annotations:
+## Start here
 
-```bash
-uv run specprism diff \
-  examples/payments_v1.yaml \
-  examples/payments_v2.yaml \
-  --no-descriptions \
-  --knowhow examples/payments.knowhow.yaml
-```
+- [Examples](examples.md): runnable in two minutes.
+- [Tutorial](tutorial.md): every feature, step by step.
+- [CI](ci.md): check every pull request with GitHub Actions.
+- [Architecture and extending](architecture.md): how it works inside, and
+  how to add a source format or commands.
+- [Decision records](adr/README.md) and [Contributing](contributing.md).
 
-See the [Tutorial](tutorial.md) for full documentation.
-
----
-
-## Install as a tool
-
-```bash
-uv tool install git+https://github.com/your-username/specprism
-specprism --help
-```
+specprism is young (0.x); formats may still change between minor versions.

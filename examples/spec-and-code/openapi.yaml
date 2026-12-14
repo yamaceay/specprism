@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info: {title: Payments, version: "1.0.0"}
+paths: {}
+components:
+  schemas:
+    Payment:
+      type: object
+      required: [id, amount]
+      properties:
+        id: {type: string, format: uuid}
+        amount: {type: integer, description: Minor units.}   # the code says Decimal
+        currency: {type: string, default: EUR}
+        note: {type: [string, "null"]}
+        tags: {type: array, items: {type: string}}
+        method:
+          anyOf: [{$ref: "#/components/schemas/Method"}, {type: "null"}]
+        created: {type: string, format: date-time}
+    Method:
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string}
+        last4: {type: string}

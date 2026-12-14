@@ -1,0 +1,40 @@
+version: 1
+rules:
+  - id: commands
+    group: commands
+    match:
+      node: class
+      bases_any: [BaseCommand]
+      name_regex: ".*Command$"
+    attrs:
+      command_name: "{class_attr:name}"
+    collect:
+      methods: public_methods
+      constants: class_constants
+
+  - id: handlers
+    group: handlers
+    match:
+      node: function
+      decorated_with_any: [register_handler]
+    name: "{decorator_arg:register_handler:0}"
+    attrs:
+      function: "{qualname}"
+
+  - id: env-vars
+    group: env
+    match:
+      node: call
+      callee_any: [os.getenv, os.environ.get]
+    name: "{arg:0}"
+    attrs:
+      default: "{arg:1}"
+      used_in: "{module}"
+
+  - id: enums
+    group: enums
+    match:
+      node: class
+      bases_any: [enum.Enum]
+    collect:
+      members: enum_members

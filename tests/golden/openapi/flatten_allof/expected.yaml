@@ -1,0 +1,94 @@
+api:
+  kind: openapi.api
+  attrs:
+    openapi: 3.0.3
+    title: Flatten
+    version: '1'
+  children:
+    schemas:
+      kind: openapi.group
+      children:
+        Base:
+          kind: openapi.schema
+          attrs:
+            type: object
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                id:
+                  kind: openapi.property
+                  attrs:
+                    required: true
+                    type: string
+        Clash:
+          kind: openapi.schema
+          children:
+            allOf:
+              kind: openapi.group
+              children:
+                object:
+                  kind: openapi.schema
+                  attrs:
+                    type: object
+                  children:
+                    properties:
+                      kind: openapi.group
+                      children:
+                        a:
+                          kind: openapi.property
+                          attrs:
+                            type: string
+                object[1]:
+                  kind: openapi.schema
+                  attrs:
+                    type: object
+                  children:
+                    properties:
+                      kind: openapi.group
+                      children:
+                        a:
+                          kind: openapi.property
+                          attrs:
+                            type: integer
+        Plain:
+          kind: openapi.schema
+          attrs:
+            doc: Merged.
+            type: object
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                a:
+                  kind: openapi.property
+                  attrs:
+                    required: true
+                    type: string
+                b:
+                  kind: openapi.property
+                  attrs:
+                    required: true
+                    type: integer
+        WithRef:
+          kind: openapi.schema
+          children:
+            allOf:
+              kind: openapi.group
+              children:
+                Base:
+                  kind: openapi.schema
+                  attrs:
+                    ref: api:schemas/Base
+                object:
+                  kind: openapi.schema
+                  attrs:
+                    type: object
+                  children:
+                    properties:
+                      kind: openapi.group
+                      children:
+                        extra:
+                          kind: openapi.property
+                          attrs:
+                            type: string

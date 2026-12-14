@@ -1,0 +1,80 @@
+- op: modified
+  selector: api
+  kind: openapi.api
+  attr: version
+  old: 1.0.0
+  new: 2.0.0
+- op: added
+  selector: api:schemas/BankTransfer
+  kind: openapi.schema
+- op: added
+  selector: api:schemas/CardPayment
+  kind: openapi.schema
+- op: added
+  selector: api:schemas/DigitalWallet
+  kind: openapi.schema
+- op: added
+  selector: api:schemas/InternalAuditEntry/properties/gateway_trace
+  kind: openapi.property
+- op: added
+  selector: api:schemas/InternalAuditEntry/properties/latency_ms
+  kind: openapi.property
+- op: modified
+  selector: api:schemas/Money/properties/amount
+  kind: openapi.property
+  attr: doc
+  old: Decimal amount. Must be positive.
+  new: Decimal amount. Must be greater than zero.
+- op: modified
+  selector: api:schemas/Money/properties/amount
+  kind: openapi.property
+  attr: minimum
+  new: 0.01
+- op: added
+  selector: api:schemas/Payment/properties/failure_reason
+  kind: openapi.property
+- op: added
+  selector: api:schemas/Payment/properties/state
+  kind: openapi.property
+- op: removed
+  selector: api:schemas/Payment/properties/status
+  kind: openapi.property
+- op: modified
+  selector: api:schemas/PaymentMethod
+  kind: openapi.schema
+  attr: doc
+  old: 'Payment method details. Either card fields (card_number, card_expiry) or bank fields (iban, bic)
+    must be provided, not both. This mutual exclusion is not enforced by the schema in v1.
+
+    '
+  new: 'Payment method. Exactly one format must be provided per payment. Replaces the v1 merged-fields
+    object.
+
+    '
+- op: modified
+  selector: api:schemas/PaymentMethod
+  kind: openapi.schema
+  attr: type
+  old: object
+- op: added
+  selector: api:schemas/PaymentMethod/oneOf
+  kind: openapi.group
+- op: removed
+  selector: api:schemas/PaymentMethod/properties
+  kind: openapi.group
+- op: modified
+  selector: api:schemas/PaymentStatus
+  kind: openapi.schema
+  attr: enum
+  old:
+  - completed
+  - failed
+  - pending
+  - processing
+  new:
+  - completed
+  - disputed
+  - failed
+  - pending
+  - processing
+  - refunded

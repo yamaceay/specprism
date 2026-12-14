@@ -1,0 +1,48 @@
+openapi: 3.1.0
+info: {title: Schemas, version: "1"}
+components:
+  schemas:
+    Nullable30: {type: string, nullable: true}
+    Nullable31: {type: [string, "null"]}
+    NullableAnyOf:
+      description: Outer prose wins.
+      anyOf: [{type: string, description: inner}, {type: "null"}]
+    NullableRef:
+      oneOf: [{$ref: "#/components/schemas/Pet"}, {type: "null"}]
+    MultiType: {type: ["null", string, integer]}
+    Enum: {enum: [b, a, c]}
+    MixedEnum: {enum: [2, 1, x]}
+    Pet:
+      type: object
+      required: [name, description, ghost]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 64}
+        description: {type: string, deprecated: false, readOnly: true}
+        age: {type: integer, minimum: 0, default: 0}
+        weight: {type: number, minimum: 0.5}
+        tags: {type: array, items: {type: string}, uniqueItems: true}
+        meta: {type: object, additionalProperties: {type: integer}}
+        pair: {type: array, prefixItems: [{type: string}, {type: number}]}
+      discriminator: {propertyName: kind, mapping: {dog: "#/components/schemas/Dog"}}
+      x-internal: true
+      examples: [{name: Rex}]
+    Dog:
+      allOf:
+        - $ref: "#/components/schemas/Pet"
+        - {type: object, properties: {bark: {type: boolean}}}
+    Shape:
+      oneOf:
+        - {type: object, title: Circle, properties: {r: {type: number}}}
+        - {type: object, properties: {w: {type: number}}}
+        - {type: object, properties: {h: {type: number}}}
+        - {type: string}
+    Tree:
+      type: object
+      properties:
+        children: {type: array, items: {$ref: "#/components/schemas/Tree"}}
+    Anything: true
+    Nothing: false
+    Dangling: {$ref: "#/components/schemas/Missing"}
+    External: {$ref: "other.yaml#/components/schemas/Foo"}
+    Deep: {$ref: "#/components/schemas/Pet/properties/name"}

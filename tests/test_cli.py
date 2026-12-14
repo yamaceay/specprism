@@ -1,0 +1,210 @@
+"""
+test_cli.py  -  Commands and exit codes, on spec files and on a git project.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from specprism.cli import app
+from specprism.core.config import Project
+
+ROOT = Path(__file__).parent.parent
+EX = ROOT / "examples"
+V1, V2, KH = str(EX / "payments_v1.yaml"), str(EX / "payments_v2.yaml"), str(EX / "payments.knowhow.yaml")
+
+runner = CliRunner()
+
+
+def run(*args: str, code: int = 0) -> str:
+    result = runner.invoke(app, list(args))
+    assert result.exit_code == code, result.output
+    return result.stdout
+
+
+# ---------------------------------------------------------------------------
+# Two spec files
+# ---------------------------------------------------------------------------
+
+def test_check_exit_codes() -> None:
+    assert "✅" in run("check", V1, V2, "--knowhow", KH)
+    assert "❌" in run("check", V1, V2, code=1)
+    run("check", V1, V1)
+
+
+def test_diff_formats_and_exit_code() -> None:
+    assert "+++ " in run("diff", V1, V2)
+    changes = yaml.safe_load(run("diff", V1, V2, "-f", "changes"))
+    removed = {"op": "removed", "selector": "api:schemas/Payment/properties/status"}
+    assert removed.items() <= changes[10].items()
+    assert json.loads(run("diff", V1, V2, "-f", "json"))["ok"] is False
+    run("diff", V1, V2, "--exit-code", code=1)
+    run("diff", V1, V1, "--exit-code")
+
+
+def test_ignore_attr_and_v1_flag() -> None:
+    def ops(*extra: str) -> list[str]:
+        return [c["attr"] for c in yaml.safe_load(run("diff", V1, V2, "-f", "changes", *extra))
+                if c["op"] == "modified"]
+
+    assert "doc" in ops()
+    assert "doc" not in ops("--ignore-attr", "doc")
+    assert ops("--ignore-attr", "doc") == ops("--no-descriptions")
+
+
+def test_switches_layer_on_the_config() -> None:
+    assert "ref: api:schemas/Money" in run("show", "api:schemas/Payment", V2)
+    assert "ref: api:schemas/Money" not in run("show", "api:schemas/Payment", V2, "--expand-refs")
+    changes = run("diff", V1, V2, "-f", "changes", "--detect-renames", "--ignore-attr", "doc")
+    ops = {c["op"] for c in yaml.safe_load(changes)}
+    assert "renamed" in ops
+    run("extract", V2, "--rev", "HEAD", code=2)
+
+
+def test_sarif(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(Path(V2).parent.parent)   # URIs are relative to the working directory
+    log = json.loads(run("check", V1, V2, "--knowhow", KH, "-f", "sarif"))
+    results = log["runs"][0]["results"]
+    assert log["version"] == "2.1.0" and results
+    assert all("suppressions" in r for r in results if r["properties"]["severity"] == "breaking")
+    assert all(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "examples/payments_v2.yaml"
+               for r in results)
+
+
+def test_show_suppressed() -> None:
+    hidden = run("diff", V1, V2, "-f", "changes", "--knowhow", KH)
+    shown = run("diff", V1, V2, "-f", "changes", "--knowhow", KH, "--show-suppressed")
+    assert "InternalAuditEntry" not in hidden and "suppressed" in shown
+
+
+def test_extract_show_and_parse_alias() -> None:
+    assert "\napi:\n  kind: openapi.api" in run("extract", V2)
+    assert "ref: api:schemas/Money" in run("show", "api:schemas/Payment", V2)
+    run("show", "api:schemas/Nope", V2, code=2)
+    assert run("parse", V2).startswith("api:")
+
+
+@pytest.mark.parametrize("args", [
+    ["check"],                                     # no project, no specs
+    ["diff", V1],                                  # one spec
+    ["check", V1, "missing.yaml"],                 # unreadable
+    ["check", V1, V2, "--knowhow", V1],            # not know-how
+    ["check", V1, V2, "-f", "nope"],               # bad option value
+])
+def test_usage_errors_exit_2(args: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    run(*args, code=2)
+
+
+def test_knowhow_lint_and_migrate(tmp_path: Path) -> None:
+    run("knowhow", "lint", KH, "--spec", V1, "--spec", V2)
+    bad = tmp_path / "bad.knowhow.yaml"
+    bad.write_text(yaml.safe_dump({"version": 3, "entries": [
+        {"id": "x", "kind": "note", "match": "api:nope", "text": "t"},
+        {"id": "x", "kind": "note", "match": "api", "text": "t"}]}))
+    result = runner.invoke(app, ["knowhow", "lint", str(bad), "--spec", V1])
+    assert result.exit_code == 1 and "duplicate id" in result.output and "matches no node" in result.output
+
+    old = ROOT / "tests/golden/knowhow_migrate/payments.v2.yaml"
+    out = run("knowhow", "migrate", str(old), "--a", V1, "--b", V2)
+    assert yaml.safe_load(out)["version"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Project + git revisions
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    if shutil.which("git") is None:
+        pytest.skip("git not installed")
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                       cwd=tmp_path, check=True, capture_output=True)
+
+    (tmp_path / "specprism.yaml").write_text(yaml.safe_dump({
+        "version": 1,
+        "sources": [{"namespace": "api", "extractor": "openapi", "path": "spec/openapi.yaml"}],
+        "knowhow": "knowhow",
+    }))
+    (tmp_path / "spec").mkdir()
+    (tmp_path / "knowhow").mkdir()
+    shutil.copy(V1, tmp_path / "spec/openapi.yaml")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "v1")
+    shutil.copy(V2, tmp_path / "spec/openapi.yaml")
+    shutil.copy(KH, tmp_path / "knowhow/payments.knowhow.yaml")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_project_check_against_revisions(repo: Path) -> None:
+    run("check", "--base", "HEAD")                                  # working tree vs HEAD
+    (repo / "knowhow/payments.knowhow.yaml").unlink()
+    assert "❌" in run("check", "--base", "HEAD", code=1)
+    run("check", "--base", "nope-rev", code=2)
+    assert run("extract", "--rev", "HEAD").startswith("$specprism:\n  fingerprint: ")
+    assert "version: 1.0.0" in run("show", "api", "--rev", "HEAD")
+    assert run("knowhow", "stale", "--base", "HEAD") == ""
+
+
+def test_project_lint_resolves_in_both_revisions(repo: Path) -> None:
+    run("knowhow", "lint", "--base", "HEAD")
+
+
+def test_bad_project_exits_2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "specprism.yaml").write_text(yaml.safe_dump({
+        "version": 1, "sources": [{"namespace": "api", "extractor": "nope", "path": "x"}]}))
+    assert "unknown extractor" in runner.invoke(app, ["check", "--base", "."]).output
+    run("check", "--base", ".", code=2)
+
+
+def test_stored_baseline_stands_in_for_a_revision(repo: Path) -> None:
+    baseline = repo / "baseline.yaml"
+    run("extract", "--rev", "HEAD", "-o", str(baseline))
+    assert run("check", "--base", str(baseline)) == run("check", "--base", "HEAD").replace(
+        "HEAD", str(baseline))
+    result = runner.invoke(app, ["check", "--base", str(baseline), "--expand-refs"])
+    assert result.exit_code == 2 and "other source settings" in result.output
+    baseline.write_text(baseline.read_text().split("\napi:\n", 1)[1].join(["api:\n", ""]))
+    with pytest.warns(UserWarning, match="no fingerprint"):
+        run("check", "--base", str(baseline))
+
+
+def test_scope_new_entries_retire_once_committed(repo: Path) -> None:
+    kh = repo / "knowhow/payments.knowhow.yaml"
+    data = yaml.safe_load(kh.read_text())
+    data["entries"] = [{**e, "scope": "new"} for e in data["entries"]]
+    kh.write_text(yaml.safe_dump(data))
+    run("check", "--base", "HEAD")                                   # new relative to HEAD
+    subprocess.run(["git", "add", "knowhow"], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "kh"],
+                   cwd=repo, check=True)
+    assert "❌" in run("check", "--base", "HEAD", code=1)              # the base has them now
+    baseline = repo / "baseline.yaml"
+    run("extract", "--rev", "HEAD", "-o", str(baseline))
+    assert "payment-method-oneof" in yaml.safe_load(baseline.read_text())["$specprism"]["knowhow"]
+    run("check", "--base", str(baseline), code=1)
+
+
+def test_init_writes_a_valid_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    run("init")
+    project = Project.load(tmp_path / "specprism.yaml")
+    assert [r.match for r in project.diff.rules] == ["code:**"]
+    assert "exists" in runner.invoke(app, ["init"]).output
+    run("init", "--force")
+
+
+def test_version() -> None:
+    assert run("--version").startswith("specprism 0.")

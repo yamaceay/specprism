@@ -1,0 +1,8 @@
+- op: added
+  selector: code:functions/app.api.create_payment/customer
+  kind: py.param
+- op: moved
+  selector: code:functions/app.api.create_payment/amount
+  kind: py.param
+  old: 0
+  new: 2

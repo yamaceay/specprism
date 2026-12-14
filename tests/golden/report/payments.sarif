@@ -1,0 +1,556 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "specprism",
+          "informationUri": "https://github.com/yamaceay/specprism",
+          "rules": [
+            {
+              "id": "added",
+              "shortDescription": {
+                "text": "Something was added."
+              }
+            },
+            {
+              "id": "removed",
+              "shortDescription": {
+                "text": "Something was removed."
+              }
+            },
+            {
+              "id": "modified",
+              "shortDescription": {
+                "text": "An attribute changed."
+              }
+            },
+            {
+              "id": "moved",
+              "shortDescription": {
+                "text": "A positional item changed position."
+              }
+            },
+            {
+              "id": "renamed",
+              "shortDescription": {
+                "text": "Something was renamed."
+              }
+            },
+            {
+              "id": "drift",
+              "shortDescription": {
+                "text": "Two linked nodes disagree within one revision."
+              }
+            },
+            {
+              "id": "expect",
+              "shortDescription": {
+                "text": "A know-how expectation does not hold."
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "modified",
+          "level": "note",
+          "message": {
+            "text": "modified api: version 1.0.0 → 2.0.0"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "info",
+            "status": "unexplained",
+            "knowhow": []
+          }
+        },
+        {
+          "ruleId": "added",
+          "level": "note",
+          "message": {
+            "text": "added api:schemas/BankTransfer"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 41
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/BankTransfer"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "info",
+            "status": "unexplained",
+            "knowhow": []
+          }
+        },
+        {
+          "ruleId": "added",
+          "level": "note",
+          "message": {
+            "text": "added api:schemas/CardPayment"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 26
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/CardPayment"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "info",
+            "status": "unexplained",
+            "knowhow": []
+          }
+        },
+        {
+          "ruleId": "added",
+          "level": "note",
+          "message": {
+            "text": "added api:schemas/DigitalWallet"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 56
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/DigitalWallet"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "info",
+            "status": "unexplained",
+            "knowhow": []
+          }
+        },
+        {
+          "ruleId": "modified",
+          "level": "note",
+          "message": {
+            "text": "modified api:schemas/Money/properties/amount: doc Decimal amount. Must be positive. → Decimal amount. Must be greater than zero."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 16
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/Money/properties/amount"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "info",
+            "status": "explained",
+            "knowhow": [
+              "amount-minimum"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "minimum 0.01 added: zero-value payments caused downstream processor errors and are now rejected at validation."
+            }
+          ]
+        },
+        {
+          "ruleId": "modified",
+          "level": "warning",
+          "message": {
+            "text": "modified api:schemas/Money/properties/amount: minimum null → 0.01"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 16
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/Money/properties/amount"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "warning",
+            "status": "explained",
+            "knowhow": [
+              "amount-minimum"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "minimum 0.01 added: zero-value payments caused downstream processor errors and are now rejected at validation."
+            }
+          ]
+        },
+        {
+          "ruleId": "added",
+          "level": "note",
+          "message": {
+            "text": "added api:schemas/Payment/properties/failure_reason"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 105
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/Payment/properties/failure_reason"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "info",
+            "status": "explained",
+            "knowhow": [
+              "failure-reason"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "New optional, nullable field, set when a payment failed or is disputed."
+            }
+          ]
+        },
+        {
+          "ruleId": "added",
+          "level": "error",
+          "message": {
+            "text": "added api:schemas/Payment/properties/state"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 99
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/Payment/properties/state"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "breaking",
+            "status": "explained",
+            "knowhow": [
+              "status-renamed"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "status renamed to state; same lifecycle values, no clash with HTTP status."
+            }
+          ]
+        },
+        {
+          "ruleId": "removed",
+          "level": "error",
+          "message": {
+            "text": "removed api:schemas/Payment/properties/status"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 91
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/Payment/properties/status"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "breaking",
+            "status": "explained",
+            "knowhow": [
+              "status-renamed"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "status renamed to state; same lifecycle values, no clash with HTTP status."
+            }
+          ]
+        },
+        {
+          "ruleId": "modified",
+          "level": "note",
+          "message": {
+            "text": "modified api:schemas/PaymentMethod: doc Payment method details. Either card fields (card_number, card_expiry) or bank… → Payment method. Exactly one format must be provided per payment. Replaces the… — v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet). SDK: PaymentMethod."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 68
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/PaymentMethod"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "info",
+            "status": "explained",
+            "knowhow": [
+              "payment-method-oneof"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed only at runtime; oneOf enforces exactly one payment method at validation."
+            }
+          ]
+        },
+        {
+          "ruleId": "modified",
+          "level": "error",
+          "message": {
+            "text": "modified api:schemas/PaymentMethod: type object → null — v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet). SDK: PaymentMethod."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 68
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/PaymentMethod"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "breaking",
+            "status": "explained",
+            "knowhow": [
+              "payment-method-oneof"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed only at runtime; oneOf enforces exactly one payment method at validation."
+            }
+          ]
+        },
+        {
+          "ruleId": "added",
+          "level": "note",
+          "message": {
+            "text": "added api:schemas/PaymentMethod/oneOf — v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet). SDK: PaymentMethod."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 68
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/PaymentMethod/oneOf"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "info",
+            "status": "explained",
+            "knowhow": [
+              "payment-method-oneof"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed only at runtime; oneOf enforces exactly one payment method at validation."
+            }
+          ]
+        },
+        {
+          "ruleId": "removed",
+          "level": "error",
+          "message": {
+            "text": "removed api:schemas/PaymentMethod/properties — v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet). SDK: PaymentMethod."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 68
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/PaymentMethod/properties"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "breaking",
+            "status": "explained",
+            "knowhow": [
+              "payment-method-oneof"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed only at runtime; oneOf enforces exactly one payment method at validation."
+            }
+          ]
+        },
+        {
+          "ruleId": "modified",
+          "level": "warning",
+          "message": {
+            "text": "modified api:schemas/PaymentStatus: enum [\"completed\", \"failed\", \"pending\", \"processing\"] → [\"completed\", \"disputed\", \"failed\", \"pending\", \"processing\", \"refunded\"]"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/payments_v2.yaml"
+                },
+                "region": {
+                  "startLine": 77
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "api:schemas/PaymentStatus"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "severity": "warning",
+            "status": "explained",
+            "knowhow": [
+              "payment-status-values"
+            ]
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "Two new terminal states, refunded and disputed. Existing values unchanged."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

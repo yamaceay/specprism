@@ -1,0 +1,50 @@
+# Built-in policy for OpenAPI namespaces.  Last matching rule wins.
+#
+# Shared components (api:schemas/**, ...) may be used by requests and
+# responses alike, so changes there are judged conservatively: anything that
+# breaks either side is breaking.
+version: 1
+rules:
+  # Anything that disappears or changes identity breaks somebody.
+  - when: {kind: "openapi.*", op: [removed, renamed]}
+    severity: breaking
+  - when:
+      kind: "openapi.*"
+      op: modified
+      attr: ["@kind", type, format, ref, $ref, in, style, explode, schema, security,
+             additionalProperties, items]
+    severity: breaking
+
+  # Tighter or looser value constraints: often breaking, depends on direction.
+  - when:
+      kind: "openapi.*"
+      op: modified
+      attr: [enum, const, nullable, requires, pattern, multipleOf, minimum, maximum,
+             exclusiveMinimum, exclusiveMaximum, minLength, maxLength, minItems, maxItems,
+             uniqueItems, minProperties, maxProperties, readOnly, writeOnly, deprecated,
+             allowEmptyValue, allowReserved, discriminator.propertyName]
+    severity: warning
+
+  # New obligations: a required field / parameter / header, or one made required.
+  - when: {kind: "openapi.*", op: added, attr_new: {required: true}}
+    severity: breaking
+  - when: {kind: "openapi.*", op: modified, attr: required, attr_new: {required: true}}
+    severity: breaking
+  # Dropping a guarantee that readers may rely on.
+  - when: {kind: "openapi.*", op: modified, attr: required, attr_old: {required: true}}
+    severity: breaking
+
+  # Response-only parts: additions never break readers; dropping "required"
+  # does (kept breaking by the rule above).
+  - match: "*:endpoints/*/responses/**"
+    when: {op: added}
+    severity: info
+  - match: "*:webhooks/*/responses/**"
+    when: {op: added}
+    severity: info
+  - match: "*:endpoints/*/responses/*/headers/*"
+    when: {op: modified, attr: required, attr_new: {required: true}}
+    severity: info
+  - match: "*:endpoints/*/responses/**/properties/*"
+    when: {op: modified, attr: required, attr_new: {required: true}}
+    severity: info

@@ -1,0 +1,218 @@
+code:
+  kind: py.namespace
+  children:
+    commands:
+      kind: py.group
+      children:
+        app.commands.RefundCommand:
+          kind: py.class
+          attrs:
+            command_name: refund
+          children:
+            constants:
+              kind: py.group
+              children:
+                TIMEOUT:
+                  kind: py.constant
+                  attrs:
+                    value: 30
+            methods:
+              kind: py.group
+              children:
+                preview:
+                  kind: py.method
+                  attrs:
+                    async: true
+                    signature: (self) -> str
+                run:
+                  kind: py.method
+                  attrs:
+                    signature: '(self, payment_id: str, *, force: bool=False) -> None'
+        app.commands.pay:
+          kind: py.function
+          attrs:
+            command: pay
+          children:
+            params:
+              kind: py.group
+              ordered: true
+              children:
+                amount:
+                  kind: py.param
+                  attrs:
+                    annotation: int
+                    kind: positional_or_keyword
+                    required: true
+                currency:
+                  kind: py.param
+                  attrs:
+                    annotation: str
+                    default: EUR
+                    kind: positional_or_keyword
+                items:
+                  kind: py.param
+                  attrs:
+                    annotation: str
+                    kind: var_positional
+                dry_run:
+                  kind: py.param
+                  attrs:
+                    annotation: bool
+                    default: false
+                    kind: keyword_only
+                extra:
+                  kind: py.param
+                  attrs:
+                    annotation: str
+                    kind: var_keyword
+        app.commands.status:
+          kind: py.function
+    dataclasses:
+      kind: py.group
+      children:
+        app.config.Settings:
+          kind: py.class
+          attrs:
+            bases: []
+          children:
+            fields:
+              kind: py.group
+              children:
+                hosts:
+                  kind: py.field
+                  attrs:
+                    default: list()
+                    dynamic: true
+                    type: list[str]
+                retries:
+                  kind: py.field
+                  attrs:
+                    default: 3
+                    type: int
+                url:
+                  kind: py.field
+                  attrs:
+                    required: true
+                    type: str
+            methods:
+              kind: py.group
+              children:
+                endpoint:
+                  kind: py.method
+                  attrs:
+                    signature: '(self, path: str) -> str'
+    enums:
+      kind: py.group
+      children:
+        app.models.Status:
+          kind: py.class
+          children:
+            members:
+              kind: py.group
+              children:
+                DONE:
+                  kind: py.member
+                  attrs:
+                    value: done
+                PENDING:
+                  kind: py.member
+                  attrs:
+                    value: pending
+    env:
+      kind: py.group
+      children:
+        API_TOKEN:
+          kind: py.call
+          attrs:
+            used_in: app.config
+        DEBUG:
+          kind: py.call
+          attrs:
+            default: '0'
+            used_in: app.config
+    handlers:
+      kind: py.group
+      children:
+        payment.created:
+          kind: py.function
+          attrs:
+            function: app.commands.on_created
+    models:
+      kind: py.group
+      children:
+        app.models.Base:
+          kind: py.class
+          attrs:
+            bases:
+            - pydantic.BaseModel
+          children:
+            fields:
+              kind: py.group
+              children:
+                id:
+                  kind: py.field
+                  attrs:
+                    required: true
+                    type: str
+        app.models.Payment:
+          kind: py.class
+          attrs:
+            bases:
+            - app.models.Base
+          children:
+            fields:
+              kind: py.group
+              children:
+                amount:
+                  kind: py.field
+                  attrs:
+                    doc: Minor units.
+                    required: true
+                    type: Decimal
+                currency:
+                  kind: py.field
+                  attrs:
+                    default: EUR
+                    type: str
+                note:
+                  kind: py.field
+                  attrs:
+                    default: null
+                    type: Optional[str]
+                tags:
+                  kind: py.field
+                  attrs:
+                    default: list()
+                    dynamic: true
+                    type: list[str]
+            validators:
+              kind: py.group
+              children:
+                upper:
+                  kind: py.method
+                  attrs:
+                    args:
+                    - v
+                    decorators:
+                    - pydantic.field_validator
+                    - classmethod
+        app.models.Refund:
+          kind: py.class
+          attrs:
+            bases:
+            - pydantic.BaseModel
+          children:
+            fields:
+              kind: py.group
+              children:
+                payment_id:
+                  kind: py.field
+                  attrs:
+                    required: true
+                    type: str
+                reason:
+                  kind: py.field
+                  attrs:
+                    alias: why
+                    default: unspecified
+                    type: str

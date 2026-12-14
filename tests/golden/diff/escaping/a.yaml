@@ -1,0 +1,13 @@
+api:
+  kind: openapi.namespace
+  children:
+    endpoints:
+      kind: group
+      children:
+        POST /payments:
+          kind: openapi.endpoint
+          children:
+            request: {kind: openapi.body, attrs: {media: application/json}}
+        GET /files/{path~}:
+          kind: openapi.endpoint
+          attrs: {deprecated: false}

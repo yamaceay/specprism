@@ -1,0 +1,51 @@
+# Tests, lint and the docs build on every pull request and on master.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests (Python ${{ matrix.python }}${{ matrix.extra && ', ai extra' || '' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+        extra: [false]
+        include:
+          - python: "3.12"
+            extra: true              # the experimental AI layer, with a fake model (no network)
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install
+        run: uv sync --locked ${{ matrix.extra && '--extra ai' || '' }}
+
+      - name: Tests
+        run: uv run pytest
+
+  lint-and-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check src tests
+
+      - name: Docs
+        run: uv run mkdocs build --strict

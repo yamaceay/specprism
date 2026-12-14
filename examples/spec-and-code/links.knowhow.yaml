@@ -1,0 +1,18 @@
+version: 3
+entries:
+  - id: payment-model
+    kind: equivalence
+    a: "api:schemas/Payment"
+    b: "code:models/app.models.Payment"
+    map: {fields: properties}
+    pair_by: [alias]
+    compare: [type, required]
+    type_map: type_map.yaml
+
+  - id: method-model
+    kind: equivalence
+    a: "api:schemas/Method"
+    b: "code:models/app.models.Method"
+    map: {fields: properties}
+    compare: [type, required]
+    type_map: {profile: lenient}

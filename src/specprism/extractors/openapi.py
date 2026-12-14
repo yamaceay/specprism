@@ -1,0 +1,597 @@
+"""
+openapi.py  -  OpenAPI 3.0 / 3.1 document -> canonical IR namespace node.
+
+Layout (namespace ``api`` by default; ``kind`` on the right)::
+
+    api                                     openapi.api        info.*, openapi, servers, security, x-*
+      schemas/<Name>                        openapi.schema
+        properties/<name>                   openapi.property   required: true if listed in `required`
+        items, not, if, additionalProperties, ...   openapi.schema   one child per sub-schema keyword
+        $defs|patternProperties|.../<key>   openapi.schema
+        oneOf|anyOf|allOf/<variant>         openapi.schema     see "Variants"
+        prefixItems/[i]                     openapi.schema     (ordered)
+      parameters|requestBodies|responses|headers|securitySchemes|examples|links/<Name>
+      endpoints/<METHOD> <path>             openapi.operation
+        parameters/<in>/<name>              openapi.parameter  path-level parameters merged in
+          schema | content/<media type>
+        request                             openapi.request
+          content/<media type>              openapi.media
+            schema                          openapi.schema
+        responses/<status>                  openapi.response
+          headers/<name>                    openapi.header     names lower-cased (HTTP)
+          content/<media type>
+        callbacks/<name>/<METHOD> <expr>    openapi.callback / openapi.operation
+      webhooks/<METHOD> <name>              openapi.operation
+      tags/<name>                           openapi.tag
+
+Grouping nodes have kind ``openapi.group``; empty groups are omitted.
+
+References
+----------
+A ``$ref`` to ``#/components/<type>/<name>`` (types above) becomes
+``attrs.ref = "api:<type>/<name>"`` and the component is emitted once, so a
+change to a shared schema is reported once.  ``$ref`` siblings are kept.
+Other local refs (path items, callbacks, deep pointers) are inlined.  A ref
+that cannot be resolved, or that would recurse, is kept as ``attrs["$ref"]``.
+
+Attrs
+-----
+Every keyword without a structural role becomes an attr: ``description`` is
+renamed ``doc``; mappings are flattened to dotted keys (``discriminator.propertyName``);
+lists of scalars stay lists; other values become canonical JSON text.  Always
+applied: ``false`` values of keywords whose default is ``false`` are dropped;
+``type``, ``tags`` and ``requires`` are sorted; ``security`` requirements are
+rendered as sorted strings (``"apiKey & oauth2[read, write]"``; ``{}`` is
+``"anonymous"``).  ``required`` names without a matching property are kept
+as ``requires``.
+
+Variants
+--------
+Members of ``oneOf`` / ``anyOf`` / ``allOf`` are keyed by ref target name,
+else ``title``, else ``type``, else ``[i]`` (``[i]`` appended on clashes), so
+reordering them is not a change.
+
+Canonicalization (configurable)
+-------------------------------
+``fold_nulls``     3.0 ``nullable``, 3.1 ``type: [X, "null"]`` and a
+                   ``{type: "null"}`` member of ``anyOf`` / ``oneOf`` all become
+                   ``nullable: true``; a single remaining member is merged into
+                   its parent when their keywords do not clash.
+``sort_enums``     enums of strings are sorted.
+``flatten_allof``  ``allOf`` of plain objects is merged into its parent when no
+                   keyword clashes (differing prose is not a clash; the outer or
+                   first wins).
+``expand_refs``    components are inlined where used (they are still emitted);
+                   recursion stops at a ``ref`` attr.
+
+Profiles: ``strict`` (none), ``standard`` (fold_nulls, sort_enums; default),
+``lenient`` (standard + flatten_allof).  Rules scope switches to selector
+patterns; the last matching rule wins per switch, as in :mod:`..core.compare`::
+
+    profile: standard
+    rules:
+      - match: "api:endpoints/**"
+        expand_refs: true
+
+Not recorded: path-item ``summary`` / ``description`` / ``servers`` and
+``x-`` keys directly under ``paths``, ``webhooks``, ``callbacks`` and
+``components``.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import contextmanager
+from functools import partial
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import unquote
+
+import yaml
+from pydantic import BaseModel, ConfigDict, model_validator
+
+from ..core.config import Source
+from ..core.gitio import Files
+from ..core.ir import AttrValue, Document, Node, SourceRef
+from ..core.selector import Selector, match, parse_pattern
+
+PRODUCER = "openapi@1"
+GROUP = "openapi.group"
+
+METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+COMPONENTS = ("schemas", "parameters", "requestBodies", "responses", "headers",
+              "securitySchemes", "examples", "links")
+TOP_LEVEL = frozenset({"info", "paths", "webhooks", "components", "tags"})
+
+SUBSCHEMA = frozenset({"items", "additionalItems", "additionalProperties", "not", "if", "then",
+                       "else", "contains", "propertyNames", "unevaluatedItems",
+                       "unevaluatedProperties"})
+SUBSCHEMA_MAPS = frozenset({"properties", "patternProperties", "dependentSchemas", "$defs",
+                            "definitions"})
+VARIANTS = ("oneOf", "anyOf", "allOf")
+STRUCTURAL = SUBSCHEMA | SUBSCHEMA_MAPS | {*VARIANTS, "prefixItems"}
+
+FALSE_BY_DEFAULT = frozenset({"deprecated", "nullable", "readOnly", "writeOnly", "uniqueItems",
+                              "required", "allowEmptyValue", "allowReserved",
+                              "exclusiveMinimum", "exclusiveMaximum"})
+SORTED = frozenset({"type", "tags", "requires"})
+PROSE = frozenset({"title", "description"})
+RENAMED = {"requestBody": "request"}
+
+Attrs = dict[str, AttrValue]
+Build = Callable[[str, Any, Selector], Node]
+
+_MISSING: Any = object()
+
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
+class Canon(BaseModel):
+    """Canonicalization switches (``None`` = inherit from the profile)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    fold_nulls: bool | None = None
+    sort_enums: bool | None = None
+    flatten_allof: bool | None = None
+    expand_refs: bool | None = None
+
+
+class CanonRule(Canon):
+    match: str
+
+    @model_validator(mode="after")
+    def _check(self) -> CanonRule:
+        parse_pattern(self.match)
+        return self
+
+
+_STANDARD = Canon(fold_nulls=True, sort_enums=True, flatten_allof=False, expand_refs=False)
+
+PROFILES: dict[str, Canon] = {
+    "strict": Canon(fold_nulls=False, sort_enums=False, flatten_allof=False, expand_refs=False),
+    "standard": _STANDARD,
+    "lenient": _STANDARD.model_copy(update={"flatten_allof": True}),
+}
+
+
+class OpenAPIConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    namespace: str = "api"
+    profile: Literal["strict", "standard", "lenient"] = "standard"
+    rules: list[CanonRule] = []
+
+    def at(self, sel: Selector) -> Canon:
+        """Switches in effect for the node at *sel*."""
+        canon = PROFILES[self.profile]
+        for rule in self.rules:
+            if match(rule.match, sel):
+                canon = canon.model_copy(update=rule.model_dump(exclude_none=True, exclude={"match"}))
+        return canon
+
+
+# ---------------------------------------------------------------------------
+# Entry points
+# ---------------------------------------------------------------------------
+
+class _Located(dict[str, Any]):
+    """A YAML mapping that remembers the line it starts on."""
+
+    line = 0
+
+
+class _Loader(yaml.SafeLoader):
+    pass
+
+
+def _construct_located(loader: _Loader, node: yaml.MappingNode) -> Iterator[_Located]:
+    data = _Located()
+    data.line = node.start_mark.line + 1
+    yield data
+    data.update(loader.construct_mapping(node))
+
+
+_Loader.add_constructor("tag:yaml.org,2002:map", _construct_located)
+
+
+def parse_spec(text: str, name: str = "<spec>") -> dict[str, Any]:
+    """Parse JSON or YAML text; reject anything that is not OpenAPI 3.x.
+
+    YAML mappings remember their line, which becomes each node's ``source``.
+    """
+    data = json.loads(text) if name.lower().endswith(".json") else yaml.load(text, _Loader)
+    if not isinstance(data, dict) or not str(data.get("openapi", "")).startswith("3."):
+        raise ValueError(f"{name}: not an OpenAPI 3.x document")
+    return data
+
+
+def load_spec(path: str | Path) -> dict[str, Any]:
+    return parse_spec(Path(path).read_text(encoding="utf-8"), str(path))
+
+
+def extract(spec: Mapping[str, Any], config: OpenAPIConfig | None = None, file: str = "") -> Node:
+    """Return the namespace node for an already-loaded OpenAPI document read from *file*."""
+    return _Extractor(spec, config or OpenAPIConfig(), file).api()
+
+
+def extract_file(path: str | Path, config: OpenAPIConfig | None = None) -> Document:
+    return Document.new(extract(load_spec(path), config, str(path)), producer=PRODUCER, inputs=[str(path)])
+
+
+class OpenAPI:
+    """Plugin entry point: ``path`` is the spec; other source keys are :class:`OpenAPIConfig`."""
+
+    id = "openapi"
+
+    def extract(self, source: Source, files: Files, root: Path) -> Node:
+        if not source.path:
+            raise ValueError(f"source {source.namespace!r}: the openapi extractor needs 'path'")
+        config = OpenAPIConfig(namespace=source.namespace, **source.options)
+        return extract(parse_spec(files.read(source.path), source.path), config, source.path)
+
+
+# ---------------------------------------------------------------------------
+# Extraction
+# ---------------------------------------------------------------------------
+
+class _Extractor:
+    def __init__(self, spec: Mapping[str, Any], cfg: OpenAPIConfig, file: str) -> None:
+        self.spec, self.cfg, self.ns, self.file = spec, cfg, cfg.namespace, file
+        self._stack: list[str] = []          # refs being inlined (cycle guard)
+
+        schema: Build = partial(self._schema, "openapi.schema")
+        content = self._group(self._obj("openapi.media", {"schema": schema}))
+        holder = {"schema": schema, "content": content}
+        header = self._obj("openapi.header", holder)
+        request = self._obj("openapi.request", {"content": content})
+        response = self._obj("openapi.response",
+                             {"headers": self._group(header, key=str.lower), "content": content})
+        self._param = self._obj("openapi.parameter", holder, skip={"in", "name"})
+        self._operation = self._obj("openapi.operation", {
+            "parameters": self._parameters,
+            "requestBody": request,
+            "responses": self._group(response),
+            "callbacks": self._group(self._callback),
+        })
+        self._components: dict[str, Build] = {
+            "schemas": schema,
+            "parameters": self._obj("openapi.parameter", holder),
+            "requestBodies": request,
+            "responses": response,
+            "headers": header,
+            "securitySchemes": self._obj("openapi.securityScheme"),
+            "examples": self._obj("openapi.example"),
+            "links": self._obj("openapi.link"),
+        }
+        self._tag = self._obj("openapi.tag", skip={"name"})
+
+    def api(self) -> Node:
+        spec, sel = self.spec, Selector(self.ns)
+        info = spec.get("info")
+        node = Node(kind="openapi.api", name=self.ns, source=self._source(spec),
+                    attrs=self._attrs({**(info if isinstance(info, dict) else {}), **spec},
+                                      sel, TOP_LEVEL))
+        components = spec.get("components") or {}
+        for key, build in self._components.items():
+            _add(node, self._group(build)(key, components.get(key), sel.child(key)))
+        for key, label in (("endpoints", "paths"), ("webhooks", "webhooks")):
+            _add(node, self._operations(Node(kind=GROUP, name=key), spec.get(label), sel.child(key)))
+        tags = {t["name"]: t for t in spec.get("tags") or () if isinstance(t, dict) and "name" in t}
+        _add(node, self._group(self._tag)("tags", tags, sel.child("tags")))
+        return node
+
+    # -- generic builders ---------------------------------------------------
+
+    def _obj(self, kind: str, struct: Mapping[str, Build] | None = None,
+             skip: Collection[str] = frozenset()) -> Build:
+        """Builder for an object whose *struct* keys become children, the rest attrs."""
+        struct = struct or {}
+
+        def build(name: str, raw: Any, sel: Selector) -> Node:
+            with self._resolved(raw, sel) as (body, ref):
+                body = body if isinstance(body, dict) else {}
+                node = Node(kind=kind, name=name, source=self._source(raw),
+                            attrs=self._attrs(body, sel, struct.keys() | skip) | ref)
+                for key, child in struct.items():
+                    if key in body:
+                        cname = RENAMED.get(key, key)
+                        _add(node, child(cname, body[key], sel.child(cname)))
+                return node
+
+        return build
+
+    def _group(self, item: Build, key: Callable[[str], str] = str) -> Build:
+        """Builder for a group node with one *item* per mapping entry."""
+
+        def build(name: str, raw: Any, sel: Selector) -> Node:
+            node = Node(kind=GROUP, name=name, source=self._source(raw))
+            for k, v in (raw.items() if isinstance(raw, dict) else ()):
+                k = key(str(k))
+                node.add(item(k, v, sel.child(k)))
+            return node
+
+        return build
+
+    # -- operations ---------------------------------------------------------
+
+    def _operations(self, group: Node, items: Any, sel: Selector) -> Node:
+        """Add one operation per method of each path item in *items* to *group*."""
+        for path, raw in (items.items() if isinstance(items, dict) else ()):
+            if str(path).startswith("x-"):
+                continue
+            with self._resolved(raw, sel) as (item, _):
+                if not isinstance(item, dict):
+                    continue
+                shared = item.get("parameters") or []
+                for method in METHODS:
+                    if isinstance(op := item.get(method), dict):
+                        name = f"{method.upper()} {path}"
+                        params = {self._param_key(p): p for p in [*shared, *(op.get("parameters") or [])]}
+                        node = self._operation(name, {**op, "parameters": [*params.values()]},
+                                               sel.child(name))
+                        node.source = self._source(op)
+                        group.add(node)
+        return group
+
+    def _callback(self, name: str, raw: Any, sel: Selector) -> Node:
+        with self._resolved(raw, sel) as (body, ref):
+            node = Node(kind="openapi.callback", name=name, attrs=ref, source=self._source(raw))
+            return self._operations(node, body, sel)
+
+    def _parameters(self, name: str, raw: Any, sel: Selector) -> Node:
+        node = Node(kind=GROUP, name=name)
+        for p in raw if isinstance(raw, list) else ():
+            where, pname = self._param_key(p)
+            loc = node.children.get(where) or node.add(Node(kind=GROUP, name=where))
+            loc.add(self._param(pname, p, sel.child(where).child(pname)))
+        return node
+
+    def _param_key(self, raw: Any) -> tuple[str, str]:
+        p = self._peek(raw)
+        where, name = str(p.get("in", "")), str(p.get("name", ""))
+        if not where or not name:
+            raise ValueError(f"parameter without 'in' or 'name': {raw!r}")
+        return where, name.lower() if where == "header" else name
+
+    # -- schemas ------------------------------------------------------------
+
+    def _schema(self, kind: str, name: str, raw: Any, sel: Selector) -> Node:
+        with self._resolved(raw, sel) as (body, ref):
+            if not isinstance(body, dict):                       # 3.1 boolean schema
+                return Node(kind=kind, name=name, attrs={"schema": _scalar(body)} | ref,
+                            source=self._source(raw))
+            canon = self.cfg.at(sel)
+            if canon.fold_nulls:
+                body = _fold_nulls(body)
+            if canon.flatten_allof:
+                body = self._flatten_allof(body, expand=bool(canon.expand_refs))
+            if "$ref" in body and not ref:                       # folded onto a $ref member
+                return self._schema(kind, name, body, sel)
+
+            props = body.get("properties") if isinstance(body.get("properties"), dict) else {}
+            required = set(body.get("required") or ()) if isinstance(body.get("required"), list) else set()
+            body = {k: v for k, v in body.items() if k != "required"}
+            if extra := required - props.keys():
+                body["requires"] = sorted(extra)
+
+            skip = {k for k, v in body.items() if k in STRUCTURAL and not isinstance(v, bool)}
+            node = Node(kind=kind, name=name, attrs=self._attrs(body, sel, skip) | ref,
+                        source=self._source(raw))
+            for key in sorted(skip):
+                value, csel = body[key], sel.child(key)
+                if key in SUBSCHEMA:
+                    node.add(self._schema("openapi.schema", key, value, csel))
+                    continue
+                group = Node(kind=GROUP, name=key, ordered=key == "prefixItems",
+                             source=self._source(value))
+                if key in SUBSCHEMA_MAPS and isinstance(value, dict):
+                    child_kind = "openapi.property" if key == "properties" else "openapi.schema"
+                    for k, v in value.items():
+                        child = group.add(self._schema(child_kind, str(k), v, csel.child(str(k))))
+                        if key == "properties" and k in required:
+                            child.attrs["required"] = True
+                elif isinstance(value, list):
+                    names = (_variant_names(value) if key in VARIANTS
+                             else [f"[{i}]" for i in range(len(value))])
+                    for n, v in zip(names, value, strict=True):
+                        group.add(self._schema("openapi.schema", n, v, csel.child(n)))
+                _add(node, group)
+            return node
+
+    def _flatten_allof(self, s: dict[str, Any], *, expand: bool) -> dict[str, Any]:
+        parts = s.get("allOf")
+        if not isinstance(parts, list):
+            return s
+        members = [self._peek(p) if expand else p for p in parts]
+        if not all(isinstance(m, dict) and not m.keys() & {"$ref", "not", *VARIANTS} for m in members):
+            return s
+        merged = {k: v for k, v in s.items() if k != "allOf"}
+        for m in members:
+            for k, v in m.items():
+                if k == "properties" and isinstance(v, dict):
+                    props = merged.setdefault("properties", {})
+                    if any(p in props and props[p] != x for p, x in v.items()):
+                        return s
+                    merged["properties"] = {**props, **v}
+                elif k == "required" and isinstance(v, list):
+                    merged["required"] = sorted({*merged.get("required", ()), *v})
+                elif k not in merged:
+                    merged[k] = v
+                elif merged[k] != v and k not in PROSE:
+                    return s
+        return merged
+
+    # -- attrs --------------------------------------------------------------
+
+    def _attrs(self, body: Mapping[str, Any], sel: Selector, skip: Collection[str]) -> Attrs:
+        out: Attrs = {}
+        sort_enums = self.cfg.at(sel).sort_enums
+
+        def put(key: str, v: Any) -> None:
+            match v:
+                case False if key in FALSE_BY_DEFAULT:
+                    pass
+                case list() if key == "security":
+                    out[key] = _security(v)
+                case dict() if v:
+                    for k, x in v.items():
+                        put(f"{key}.{k}", x)
+                case list() if all(_is_scalar(x) for x in v):
+                    if key in SORTED or (key == "enum" and sort_enums and all(isinstance(x, str) for x in v)):
+                        v = sorted(v, key=str)
+                    out[key] = list(v)
+                case dict() | list():
+                    out[key] = json.dumps(v, sort_keys=True, ensure_ascii=False, default=str)
+                case _:
+                    out[key] = _scalar(v)
+
+        for k, v in body.items():
+            if k not in skip:
+                put("doc" if k == "description" else str(k), v)
+        return out
+
+    # -- references ---------------------------------------------------------
+
+    def _source(self, raw: Any) -> SourceRef | None:
+        line = getattr(raw, "line", 0)
+        return SourceRef(file=self.file, line=line) if line and self.file else None
+
+    @contextmanager
+    def _resolved(self, raw: Any, sel: Selector) -> Iterator[tuple[Any, Attrs]]:
+        """Yield ``(body, ref_attrs)`` for *raw* with its ``$ref`` chain handled.
+
+        Component refs become ``{"ref": selector}`` (unless expanded); other
+        refs are inlined, with ``$ref`` siblings overriding the target.  Refs
+        stay on the cycle stack until the caller has built the subtree.
+        """
+        pushed, ref = 0, {}
+        try:
+            while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str):
+                rest = {k: v for k, v in raw.items() if k != "$ref"}
+                component = self._component(target)
+                keep = (component and not self.cfg.at(sel).expand_refs) or target in self._stack
+                value = _MISSING if keep else self._pointer(target)
+                if value is _MISSING:
+                    ref = {"ref": component} if component else {"$ref": target}
+                    raw = rest
+                    break
+                self._stack.append(target)
+                pushed += 1
+                raw = {**value, **rest} if isinstance(value, dict) else value
+            yield raw, ref
+        finally:
+            del self._stack[len(self._stack) - pushed:]
+
+    def _peek(self, raw: Any) -> dict[str, Any]:
+        """Follow *raw*'s ``$ref`` chain without emitting anything."""
+        seen: set[str] = set()
+        while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str) and target not in seen:
+            seen.add(target)
+            value = self._pointer(target)
+            if not isinstance(value, dict):
+                break
+            raw = {**value, **{k: v for k, v in raw.items() if k != "$ref"}}
+        return raw if isinstance(raw, dict) else {}
+
+    def _pointer(self, ref: str) -> Any:
+        """Target of a local JSON-Pointer ref, or ``_MISSING``."""
+        if (segs := _segments(ref)) is None:
+            return _MISSING
+        node: Any = self.spec
+        for seg in segs:
+            if isinstance(node, dict):
+                node = next((v for k, v in node.items() if str(k) == seg), _MISSING)
+            elif isinstance(node, list) and seg.isdigit() and int(seg) < len(node):
+                node = node[int(seg)]
+            else:
+                return _MISSING
+        return node
+
+    def _component(self, ref: str) -> str | None:
+        """``api:<type>/<name>`` if *ref* names an existing emitted component."""
+        segs = _segments(ref)
+        if (segs and len(segs) == 3 and segs[0] == "components" and segs[1] in COMPONENTS
+                and self._pointer(ref) is not _MISSING):
+            return str(Selector(self.ns, (segs[1], segs[2])))
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _add(parent: Node, child: Node) -> None:
+    """Attach *child* unless it is an empty group."""
+    if child.kind != GROUP or child.children:
+        parent.add(child)
+
+
+def _segments(ref: str) -> list[str] | None:
+    """JSON-Pointer segments of a local ref (``#/a/b~1c`` -> ``[a, b/c]``), else None."""
+    if not ref.startswith("#/"):
+        return None
+    return [unquote(s).replace("~1", "/").replace("~0", "~") for s in ref[2:].split("/")]
+
+
+def _is_scalar(v: Any) -> bool:
+    return v is None or isinstance(v, (str, int, float, bool))
+
+
+def _scalar(v: Any) -> AttrValue:
+    return v if _is_scalar(v) else str(v)           # e.g. YAML dates
+
+
+def _is_null(v: Any) -> bool:
+    return isinstance(v, dict) and v.get("type") == "null" and v.keys() <= {"type", *PROSE}
+
+
+def _fold_nulls(s: dict[str, Any]) -> dict[str, Any]:
+    s = dict(s)
+    nullable = s.pop("nullable", False) is True
+    types = s.get("type")
+    if isinstance(types, list) and "null" in types and len(types) > 1:
+        rest = [t for t in types if t != "null"]
+        s["type"] = rest[0] if len(rest) == 1 else rest
+        nullable = True
+    for key in ("anyOf", "oneOf"):
+        members = s.get(key)
+        if not isinstance(members, list) or not any(map(_is_null, members)):
+            continue
+        kept = [m for m in members if not _is_null(m)]
+        if not kept:
+            continue
+        nullable = True
+        del s[key]
+        only = kept[0] if len(kept) == 1 else None
+        if isinstance(only, dict) and not (only.keys() & s.keys()) - PROSE:
+            s = {**only, **s}
+        else:
+            s[key] = kept
+    return s | {"nullable": True} if nullable else s
+
+
+def _variant_names(members: list[Any]) -> list[str]:
+    names: list[str] = []
+    for i, m in enumerate(members):
+        label = None
+        if isinstance(m, dict):
+            ref = m.get("$ref")
+            label = ((_segments(ref) or [ref.rpartition("/")[2]])[-1] if isinstance(ref, str)
+                     else m.get("title") or m.get("type"))
+        name = label if isinstance(label, str) and label else f"[{i}]"
+        while name in names:
+            name += f"[{i}]"
+        names.append(name)
+    return names
+
+
+def _security(reqs: list[Any]) -> list[str]:
+    return sorted(
+        " & ".join(f"{n}[{', '.join(sorted(map(str, s)))}]" if s else n
+                   for n, s in sorted(r.items())) or "anonymous"
+        for r in reqs if isinstance(r, dict)
+    )

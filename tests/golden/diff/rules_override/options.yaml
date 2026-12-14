@@ -1,0 +1,15 @@
+# Profile + layered rules; later rules win.
+profile: strict
+rules:
+  - match: "**"
+    attrs: [doc]
+    compare: ignore
+  - match: "**"
+    attrs: [required, enum]
+    compare: set
+  - match: "api:**"
+    attrs: [format]
+    compare: casefold
+  - match: "code:env/**"        # ...but docs of env vars matter
+    attrs: [doc]
+    compare: exact

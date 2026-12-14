@@ -1,0 +1,28 @@
+version: 3
+entries:
+- id: note-pricing
+  kind: note
+  match: api:schemas/Pricing
+  text: 'oneOf pricing strategy: fixed (single price), range (min/max band), or discounted (original +
+    discount_pct). v2 added the discount variant. SDK: Price union type  -  Fixed | Range | Discounted.
+
+    SDK: Price'
+- id: known-change-category
+  kind: known_change
+  match: api:schemas/Category
+  reason: Non-breaking additive change. Two new categories (clothing, sports) added to support the expanded
+    product catalog. Existing values preserved.
+  versions:
+    from: 1.0.0
+    to: 2.0.0
+- id: equivalence-availability
+  kind: equivalence
+  a: api:schemas/Product/properties/status
+  b: api:schemas/Product/properties/availability
+  reason: 'status (v1) renamed to availability (v2)  -  same semantics, clearer name. SDK: Product.availability
+    in both versions.'
+- id: suppress-debugtrace
+  kind: suppress
+  match: api:schemas/DebugTrace
+  reason: Internal debug payload. Not part of the public API contract. Changes here are irrelevant to
+    consumers.

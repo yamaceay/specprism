@@ -1,0 +1,16 @@
+- op: modified
+  selector: api:schemas/Payment
+  kind: openapi.schema
+  attr: enum_tags
+  old:
+  - x
+  - y
+  new:
+  - y
+  - x
+- op: modified
+  selector: code:env/DATABASE_URL
+  kind: py.env
+  attr: doc
+  old: Old.
+  new: New.

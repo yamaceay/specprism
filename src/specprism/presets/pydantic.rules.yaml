@@ -1,0 +1,14 @@
+# Pydantic models (v1 and v2), including models that extend a project base model.
+version: 1
+rules:
+  - id: pydantic-models
+    group: models
+    match:
+      node: class
+      bases_any: [pydantic.BaseModel, pydantic.main.BaseModel, pydantic.RootModel]
+    attrs:
+      bases: "{bases}"
+    collect:
+      fields: annotated_assignments
+      validators:
+        decorated_methods: ["*validator", "*.*validator", computed_field, "*.computed_field"]

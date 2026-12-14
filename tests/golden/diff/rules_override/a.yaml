@@ -1,0 +1,18 @@
+api:
+  kind: openapi.namespace
+  children:
+    schemas:
+      kind: group
+      children:
+        Payment:
+          kind: openapi.schema
+          attrs: {type: object, required: [a, b], doc: Payment., enum_tags: [x, y]}
+          children:
+            status: {kind: openapi.property, attrs: {type: string, enum: [paid, open], format: Date-Time, doc: d}}
+code:
+  kind: pyrules.namespace
+  children:
+    env:
+      kind: group
+      children:
+        DATABASE_URL: {kind: py.env, attrs: {default: x, doc: Old.}}

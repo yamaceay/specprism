@@ -1,0 +1,78 @@
+api:
+  kind: openapi.api
+  attrs:
+    openapi: 3.0.3
+    title: Expand
+    version: '1'
+  children:
+    endpoints:
+      kind: openapi.group
+      children:
+        GET /trees:
+          kind: openapi.operation
+          children:
+            responses:
+              kind: openapi.group
+              children:
+                '200':
+                  kind: openapi.response
+                  children:
+                    content:
+                      kind: openapi.group
+                      children:
+                        application/json:
+                          kind: openapi.media
+                          children:
+                            schema:
+                              kind: openapi.schema
+                              attrs:
+                                type: object
+                              children:
+                                properties:
+                                  kind: openapi.group
+                                  children:
+                                    children:
+                                      kind: openapi.property
+                                      attrs:
+                                        type: array
+                                      children:
+                                        items:
+                                          kind: openapi.schema
+                                          attrs:
+                                            ref: api:schemas/Tree
+                                    label:
+                                      kind: openapi.property
+                                      attrs:
+                                        doc: Sibling prose is kept.
+                                        maxLength: 20
+                                        type: string
+    schemas:
+      kind: openapi.group
+      children:
+        Label:
+          kind: openapi.schema
+          attrs:
+            maxLength: 20
+            type: string
+        Tree:
+          kind: openapi.schema
+          attrs:
+            type: object
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                children:
+                  kind: openapi.property
+                  attrs:
+                    type: array
+                  children:
+                    items:
+                      kind: openapi.schema
+                      attrs:
+                        ref: api:schemas/Tree
+                label:
+                  kind: openapi.property
+                  attrs:
+                    doc: Sibling prose is kept.
+                    ref: api:schemas/Label

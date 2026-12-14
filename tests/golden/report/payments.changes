@@ -1,0 +1,160 @@
+- op: modified
+  selector: api
+  kind: openapi.api
+  attr: version
+  old: 1.0.0
+  new: 2.0.0
+  status: unexplained
+  severity: info
+- op: added
+  selector: api:schemas/BankTransfer
+  kind: openapi.schema
+  status: unexplained
+  severity: info
+- op: added
+  selector: api:schemas/CardPayment
+  kind: openapi.schema
+  status: unexplained
+  severity: info
+- op: added
+  selector: api:schemas/DigitalWallet
+  kind: openapi.schema
+  status: unexplained
+  severity: info
+- op: modified
+  selector: api:schemas/Money/properties/amount
+  kind: openapi.property
+  attr: doc
+  old: Decimal amount. Must be positive.
+  new: Decimal amount. Must be greater than zero.
+  status: explained
+  severity: info
+  knowhow:
+  - amount-minimum
+  reasons:
+  - 'minimum 0.01 added: zero-value payments caused downstream processor errors and are now rejected at
+    validation.'
+- op: modified
+  selector: api:schemas/Money/properties/amount
+  kind: openapi.property
+  attr: minimum
+  new: 0.01
+  status: explained
+  severity: warning
+  knowhow:
+  - amount-minimum
+  reasons:
+  - 'minimum 0.01 added: zero-value payments caused downstream processor errors and are now rejected at
+    validation.'
+- op: added
+  selector: api:schemas/Payment/properties/failure_reason
+  kind: openapi.property
+  status: explained
+  severity: info
+  knowhow:
+  - failure-reason
+  reasons:
+  - New optional, nullable field, set when a payment failed or is disputed.
+- op: added
+  selector: api:schemas/Payment/properties/state
+  kind: openapi.property
+  status: explained
+  severity: breaking
+  knowhow:
+  - status-renamed
+  reasons:
+  - status renamed to state; same lifecycle values, no clash with HTTP status.
+- op: removed
+  selector: api:schemas/Payment/properties/status
+  kind: openapi.property
+  status: explained
+  severity: breaking
+  knowhow:
+  - status-renamed
+  reasons:
+  - status renamed to state; same lifecycle values, no clash with HTTP status.
+- op: modified
+  selector: api:schemas/PaymentMethod
+  kind: openapi.schema
+  attr: doc
+  old: 'Payment method details. Either card fields (card_number, card_expiry) or bank fields (iban, bic)
+    must be provided, not both. This mutual exclusion is not enforced by the schema in v1.
+
+    '
+  new: 'Payment method. Exactly one format must be provided per payment. Replaces the v1 merged-fields
+    object.
+
+    '
+  status: explained
+  severity: info
+  knowhow:
+  - payment-method-oneof
+  reasons:
+  - Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed
+    only at runtime; oneOf enforces exactly one payment method at validation.
+  notes:
+  - 'v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet).
+    SDK: PaymentMethod.'
+- op: modified
+  selector: api:schemas/PaymentMethod
+  kind: openapi.schema
+  attr: type
+  old: object
+  status: explained
+  severity: breaking
+  knowhow:
+  - payment-method-oneof
+  reasons:
+  - Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed
+    only at runtime; oneOf enforces exactly one payment method at validation.
+  notes:
+  - 'v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet).
+    SDK: PaymentMethod.'
+- op: added
+  selector: api:schemas/PaymentMethod/oneOf
+  kind: openapi.group
+  status: explained
+  severity: info
+  knowhow:
+  - payment-method-oneof
+  reasons:
+  - Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed
+    only at runtime; oneOf enforces exactly one payment method at validation.
+  notes:
+  - 'v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet).
+    SDK: PaymentMethod.'
+- op: removed
+  selector: api:schemas/PaymentMethod/properties
+  kind: openapi.group
+  status: explained
+  severity: breaking
+  knowhow:
+  - payment-method-oneof
+  reasons:
+  - Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed
+    only at runtime; oneOf enforces exactly one payment method at validation.
+  notes:
+  - 'v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet).
+    SDK: PaymentMethod.'
+- op: modified
+  selector: api:schemas/PaymentStatus
+  kind: openapi.schema
+  attr: enum
+  old:
+  - completed
+  - failed
+  - pending
+  - processing
+  new:
+  - completed
+  - disputed
+  - failed
+  - pending
+  - processing
+  - refunded
+  status: explained
+  severity: warning
+  knowhow:
+  - payment-status-values
+  reasons:
+  - Two new terminal states, refunded and disputed. Existing values unchanged.

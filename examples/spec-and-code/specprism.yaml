@@ -1,0 +1,10 @@
+version: 1
+sources:
+  - namespace: api
+    extractor: openapi
+    path: openapi.yaml
+  - namespace: code
+    extractor: pyrules
+    include: ["src/**/*.py"]
+    rules: [preset:pydantic]
+knowhow: links.knowhow.yaml

@@ -43,8 +43,8 @@ def render(fmt: Format, verdict: Verdict, a: Document, b: Document, *,
     shown = [f for f in verdict.findings if show_suppressed or f.status != "suppressed"]
     match fmt:
         case "text":
-            return "".join([*difflib.unified_diff(dump(a).splitlines(keepends=True),
-                                                  dump(b).splitlines(keepends=True), *labels),
+            return "".join([*difflib.unified_diff(dump(a, derived=False).splitlines(keepends=True),
+                                                  dump(b, derived=False).splitlines(keepends=True), *labels),
                             *(_drift_text(f) for f in shown if f.change.drift),
                             *(f"expectation violated: {v}\n" for v in verdict.violations)])
         case "changes":

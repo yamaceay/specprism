@@ -9,9 +9,13 @@ while the version is 0.x, minor versions may change formats.
 
 - Policy rules: `when.context` matches an attr of the changed node or its
   nearest ancestor that has it, in A and B merged.
-- OpenAPI: components reachable from operations carry `used_in` (`input`,
+- OpenAPI: components reachable from operations carry `@used_in` (`input`,
   `output` or both: whether data the API reads or writes refers to them,
-  through other components too).
+  through `$ref`s and discriminator mappings).
+- Derived attrs: attrs named `@...` are computed by an extractor, not read
+  from the source. The diff ignores them unless a diff rule names them, and
+  text reports leave them out of the YAML diff; `extract` and policies
+  (`when.context`) still see them.
 
 ### Changed
 

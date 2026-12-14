@@ -71,13 +71,13 @@ rules:
     when: {op: modified, attr: required, attr_old: {required: true}}
     severity: info
 
-  # Components: judged by the data that refers to them (used_in, set by the
-  # extractor).  Used by both sides, or by neither: the rules above (breaking).
-  - when: {kind: "openapi.*", op: added, context: {used_in: [output]}}
+  # Components: judged by the data that refers to them (@used_in, derived by
+  # the extractor).  Used by both sides, or by neither: the rules above (breaking).
+  - when: {kind: "openapi.*", op: added, context: {"@used_in": [output]}}
     severity: info
   - when: {kind: "openapi.*", op: modified, attr: required, attr_new: {required: true},
-           context: {used_in: [output]}}
+           context: {"@used_in": [output]}}
     severity: info
   - when: {kind: "openapi.*", op: modified, attr: required, attr_old: {required: true},
-           context: {used_in: [input]}}
+           context: {"@used_in": [input]}}
     severity: info

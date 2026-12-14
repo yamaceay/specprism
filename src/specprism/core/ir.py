@@ -10,6 +10,11 @@ Invariants
   among siblings (enforced at validation time).
 * ``attrs`` hold only comparable scalar values or flat lists of scalars.
 * ``source`` is for reporting only and is never compared.
+* An attr whose name starts with ``@`` is **derived**: computed by the
+  extractor (e.g. ``@used_in``), not written in the source.  The diff ignores
+  derived attrs unless a diff rule compares them; policies can still read
+  them.  ``@kind`` and ``@ordered`` are reserved: they are the diff's names
+  for ``kind`` and ``ordered`` and are never stored.
 * The root node has ``kind="root"``; its children are namespaces
   (``api``, ``code``, ``db``, ...), one per extractor instance.
 """
@@ -28,6 +33,12 @@ Scalar = str | int | float | bool | None
 AttrValue = Scalar | list[Scalar]
 
 ROOT_KIND = "root"
+PSEUDO_ATTRS = frozenset({"@kind", "@ordered"})
+
+
+def is_derived(attr: str) -> bool:
+    """True for a derived attr (``@name``), which the extractor computed rather than read."""
+    return attr.startswith("@") and attr not in PSEUDO_ATTRS
 
 
 class SourceRef(BaseModel):
@@ -54,6 +65,8 @@ class Node(BaseModel):
                 )
             if not key:
                 raise ValueError(f"empty child name under {self.name!r}")
+        if reserved := self.attrs.keys() & PSEUDO_ATTRS:
+            raise ValueError(f"node {self.name!r}: attrs {sorted(reserved)} are reserved")
         return self
 
     def __eq__(self, other: object) -> bool:

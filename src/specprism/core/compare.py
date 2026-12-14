@@ -38,7 +38,9 @@ Comparators
 ``ignore``    never reported.
 
 The pseudo-attrs ``@kind`` and ``@ordered`` go through the same lookup, so a
-rule can e.g. ignore kind changes under some subtree.
+rule can e.g. ignore kind changes under some subtree.  Derived attrs
+(``@name``, computed by an extractor; see :mod:`.ir`) start as ``ignore`` in
+every profile; a rule naming them in ``attrs`` reports them again.
 
 Profiles
 --------
@@ -56,7 +58,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .ir import AttrValue, same_value
+from .ir import AttrValue, is_derived, same_value
 from .selector import Pattern, Selector, match, parse_pattern
 
 # ---------------------------------------------------------------------------
@@ -194,9 +196,11 @@ class DiffOptions:
             r.renames.enabled for _, r in self._rename_rules)
 
     def compare_mode(self, sel: Selector, attr: str) -> Compare:
-        mode = self.default_compare
+        derived = is_derived(attr)
+        mode = Compare.IGNORE if derived else self.default_compare
         for pat, rule in self._compare_rules:
-            if (rule.attrs is None or attr in rule.attrs) and match(pat, sel):
+            named = attr in rule.attrs if rule.attrs is not None else not derived   # "all attrs" skips derived
+            if named and match(pat, sel):
                 mode = rule.compare  # type: ignore[assignment]
         return mode
 

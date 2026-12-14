@@ -399,10 +399,10 @@ api:
         Limit:
           kind: openapi.parameter
           attrs:
+            '@used_in':
+            - input
             in: query
             name: limit
-            used_in:
-            - input
           children:
             schema:
               kind: openapi.schema
@@ -415,9 +415,9 @@ api:
         PetBody:
           kind: openapi.request
           attrs:
-            required: true
-            used_in:
+            '@used_in':
             - input
+            required: true
           children:
             content:
               kind: openapi.group
@@ -435,19 +435,19 @@ api:
         NotFound:
           kind: openapi.response
           attrs:
-            doc: Not found
-            used_in:
+            '@used_in':
             - output
+            doc: Not found
     schemas:
       kind: openapi.group
       children:
         Pet:
           kind: openapi.schema
           attrs:
-            type: object
-            used_in:
+            '@used_in':
             - input
             - output
+            type: object
           children:
             properties:
               kind: openapi.group

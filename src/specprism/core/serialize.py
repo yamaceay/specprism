@@ -17,7 +17,8 @@ Format::
 Per node, keys appear as ``kind``, ``ordered`` (only when true), ``attrs``
 (sorted, omitted when empty), ``children`` (sorted unless ``ordered``,
 omitted when empty).  ``source`` is omitted unless ``with_source=True``, in
-which case it is written as a ``source: "file:line[-end]"`` key.
+which case it is written as a ``source: "file:line[-end]"`` key.  With
+``derived=False``, derived attrs (``@name``) are left out.
 
 Diff, know-how and policy never read this text; they work on the tree.
 An optional header (``$specprism:`` first, not a valid namespace name) holds
@@ -35,18 +36,18 @@ from typing import Any
 
 import yaml
 
-from .ir import ROOT_KIND, Document, Node, SourceRef, child_order
+from .ir import ROOT_KIND, Document, Node, SourceRef, child_order, is_derived
 
 
-def node_to_dict(node: Node, *, with_source: bool = False) -> dict[str, Any]:
+def node_to_dict(node: Node, *, with_source: bool = False, derived: bool = True) -> dict[str, Any]:
     d: dict[str, Any] = {"kind": node.kind}
     if node.ordered:
         d["ordered"] = True
-    if node.attrs:
-        d["attrs"] = {k: node.attrs[k] for k in sorted(node.attrs)}
+    if attrs := {k: node.attrs[k] for k in sorted(node.attrs) if derived or not is_derived(k)}:
+        d["attrs"] = attrs
     if node.children:
         d["children"] = {
-            n: node_to_dict(node.children[n], with_source=with_source)
+            n: node_to_dict(node.children[n], with_source=with_source, derived=derived)
             for n in child_order(node)
         }
     if with_source and node.source is not None:
@@ -76,9 +77,9 @@ def node_from_dict(name: str, d: dict[str, Any]) -> Node:
     )
 
 
-def to_dict(doc: Document, *, with_source: bool = False) -> dict[str, Any]:
+def to_dict(doc: Document, *, with_source: bool = False, derived: bool = True) -> dict[str, Any]:
     return {
-        ns: node_to_dict(doc.root.children[ns], with_source=with_source)
+        ns: node_to_dict(doc.root.children[ns], with_source=with_source, derived=derived)
         for ns in sorted(doc.root.children)
     }
 
@@ -107,8 +108,10 @@ def dump_obj(data: Any) -> str:
 HEADER = "$specprism"
 
 
-def dump(doc: Document, *, with_source: bool = False, header: dict[str, Any] | None = None) -> str:
-    return dump_obj({**({HEADER: header} if header else {}), **to_dict(doc, with_source=with_source)})
+def dump(doc: Document, *, with_source: bool = False, derived: bool = True,
+         header: dict[str, Any] | None = None) -> str:
+    return dump_obj({**({HEADER: header} if header else {}),
+                     **to_dict(doc, with_source=with_source, derived=derived)})
 
 
 def read(text: str) -> tuple[Document, dict[str, Any]]:

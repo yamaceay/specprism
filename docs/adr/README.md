@@ -11,3 +11,4 @@ is not edited once accepted: a later record supersedes it.
 | [0002](0002-configurable-sameness.md) | "Sameness" is configured with profiles and rules, never hard-coded | accepted |
 | [0003](0003-know-how-lifecycle.md) | Know-how scoping (`scope: new`) and stored baselines | accepted |
 | [0004](0004-ai-drafting-is-an-experimental-extra.md) | AI drafting is an experimental, opt-in extra outside the core | accepted |
+| [0005](0005-derived-attrs.md) | Derived attrs: computed facts live in the tree, marked with `@` | accepted |

@@ -44,6 +44,7 @@ nav:
       - adr/0002-configurable-sameness.md
       - adr/0003-know-how-lifecycle.md
       - adr/0004-ai-drafting-is-an-experimental-extra.md
+      - adr/0005-derived-attrs.md
   - Contributing: contributing.md
   - Experimental:
       - Drafting with a model: ai.md

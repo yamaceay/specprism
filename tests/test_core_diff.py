@@ -9,6 +9,7 @@ Regenerate with ``pytest --update-golden`` and review the git diff.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -311,3 +312,33 @@ def test_removed_below_a_rename_resolves_in_a() -> None:
     b = _doc(api=Node(kind="ns", name="api", children={"New": Node(kind="schema", name="New", attrs=same)}))
     changes = [(c.op, c.selector) for c in diff(a, b, DiffConfig(profile="lenient"))]
     assert changes == [("renamed", "api:New"), ("removed", "api:Old/gone")]
+
+
+# ---------------------------------------------------------------------------
+# Derived attrs (@name): computed by extractors, not diffed unless asked
+# ---------------------------------------------------------------------------
+
+def _derived(value: Any) -> Document:
+    ns = Node(kind="t.ns", name="t")
+    ns.add(Node(kind="t.item", name="x", attrs={"type": "string", **({} if value is None else {"@used_in": value})}))
+    return Document.new(ns)
+
+
+@pytest.mark.parametrize("profile", ["strict", "standard", "lenient"])
+def test_derived_attrs_are_not_diffed_by_default(profile: str) -> None:
+    config = DiffConfig(profile=profile)
+    assert diff(_derived(["output"]), _derived(["input", "output"]), config) == []
+    assert diff(_derived(None), _derived(["output"]), config) == []
+
+
+def test_a_rule_naming_a_derived_attr_diffs_it_again() -> None:
+    config = DiffConfig(rules=[DiffRule(match="**", attrs=["@used_in"], compare=Compare.SET)])
+    [change] = diff(_derived(["output"]), _derived(["input", "output"]), config)
+    assert (change.attr, change.old, change.new) == ("@used_in", ["output"], ["input", "output"])
+    every = DiffConfig(rules=[DiffRule(match="**", compare=Compare.EXACT)])   # "all attrs" still skips them
+    assert diff(_derived(["output"]), _derived(["input"]), every) == []
+
+
+def test_kind_and_ordered_are_reserved_attr_names() -> None:
+    with pytest.raises(ValueError, match="reserved"):
+        Node(kind="t.item", name="x", attrs={"@kind": "y"})

@@ -36,7 +36,7 @@
 
 <details><summary><b>info</b> (8)</summary>
 
-- ❌ **modified** `api` · version: `1.0.0` → `2.0.0`
+- ❌ **modified** `api` · info.version: `1.0.0` → `2.0.0`
 - ❌ **added** `api:schemas/BankTransfer`
 - ❌ **added** `api:schemas/CardPayment`
 - ❌ **added** `api:schemas/DigitalWallet`

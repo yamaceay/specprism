@@ -58,7 +58,7 @@
           "ruleId": "modified",
           "level": "note",
           "message": {
-            "text": "modified api: version 1.0.0 → 2.0.0"
+            "text": "modified api: info.version 1.0.0 → 2.0.0"
           },
           "locations": [
             {

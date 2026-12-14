@@ -1,9 +1,9 @@
 api:
   kind: openapi.api
   attrs:
+    info.title: Flatten
+    info.version: '1'
     openapi: 3.0.3
-    title: Flatten
-    version: '1'
   children:
     schemas:
       kind: openapi.group

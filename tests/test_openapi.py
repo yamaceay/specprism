@@ -206,3 +206,11 @@ def test_load_json_and_reject_non_openapi(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not an OpenAPI 3.x document"):
         load_spec(tmp_path / "old.yaml")
 
+
+
+def test_info_keys_never_collide_with_top_level_keys() -> None:
+    api = extract({"openapi": "3.1.0", "x-team": "top",
+                   "info": {"title": "t", "version": "1", "description": "d", "x-team": "info",
+                            "contact": {"name": "c"}}})
+    assert api.attrs == {"openapi": "3.1.0", "x-team": "top", "info.x-team": "info", "info.title": "t",
+                         "info.version": "1", "info.contact.name": "c", "doc": "d"}

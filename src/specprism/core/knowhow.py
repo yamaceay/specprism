@@ -343,8 +343,9 @@ def _hits(pattern: str, sels: Iterable[Selector]) -> bool:
 
 
 def version(doc: Document, namespace: str) -> str | None:
+    """The namespace's ``info.version`` (OpenAPI), for ``known_change.versions``."""
     ns = doc.root.children.get(namespace)
-    v = ns.attrs.get("version") if ns else None
+    v = ns.attrs.get("info.version") if ns else None
     return None if v is None else str(v)
 
 

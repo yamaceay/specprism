@@ -85,7 +85,8 @@ specprism extract --rev HEAD~3
 
 `--base` / `--head` / `--rev` accept a git revision, a directory with the
 same layout, or a stored baseline (below). `--head` defaults to the working
-tree. Know-how, policy and pyrules rule files are read from the working tree:
+tree. If a name is both a path and a git revision, specprism stops and asks
+you to choose: `./name` for the path, `name^{commit}` for the revision. Know-how, policy and pyrules rule files are read from the working tree:
 they describe the change, or how to look at the code, not either side of it.
 
 **Stored baseline.** Where CI cannot reach the base revision, commit the

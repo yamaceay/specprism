@@ -2,13 +2,13 @@ api:
   kind: openapi.api
   attrs:
     doc: An API.
+    info.title: Ops
+    info.version: '1'
     openapi: 3.1.0
     security:
     - apiKey
     - oauth2[read, write]
     servers: '[{"url": "https://api.example.com/v1"}]'
-    title: Ops
-    version: '1'
   children:
     endpoints:
       kind: openapi.group

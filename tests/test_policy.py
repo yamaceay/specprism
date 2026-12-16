@@ -181,6 +181,10 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
      {f"modified {RESP} ref": "breaking", f"added {RESP}/properties": "info",
       f"modified {RESP} type": "breaking"}),
     (_api(), _spec(), {"removed api:endpoints": "breaking"}),
+    # a union member whose made-up name (title) changed is judged by what changed inside it
+    (_api(body={"anyOf": [_s(), {**OBJ, "title": "p"}]}), _api(body={"anyOf": [_s(), {**OBJ2, "title": "q"}]}),
+     {f"renamed {REQ}/anyOf/q": "info", f"modified {REQ}/anyOf/q title": "info",
+      f"added {REQ}/anyOf/q/properties/b": "info"}),
     # anywhere
     (_api(response=OBJ), _api(response={"type": "object"}), {f"removed {RESP}/properties": "breaking"}),
     (_api(schemas={"S": {"type": "string"}}), _api(schemas={"S": {"type": "integer"}}),

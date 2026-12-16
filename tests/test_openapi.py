@@ -172,6 +172,22 @@ def test_schema_keywords_stating_their_default_equal_absence() -> None:
         ("api:schemas/L/items", None)}
 
 
+def test_union_members_whose_made_up_name_changed() -> None:
+    obj = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "integer"}}}
+
+    def doc(member: dict, **schemas: dict) -> Document:
+        return _doc(_spec({"U": {"anyOf": [{"type": "string"}, member]}, **schemas}))
+
+    a = doc({**obj, "title": "old_param"})
+    assert diff(a, doc({**obj, "title": "new_param"})) == []                    # same member, new title
+    changes = diff(doc({"$ref": "#/components/schemas/X"}, X=obj),
+                   doc({"$ref": "#/components/schemas/Y"}, X=obj, Y=obj))      # same target, new name
+    assert [(c.op, c.selector) for c in changes] == [("added", "api:schemas/Y")]
+    grown = {**obj, "title": "new_param", "properties": {**obj["properties"], "c": {"type": "string"}}}
+    assert [(c.op, c.selector) for c in diff(a, doc(grown)) if c.attr != "title"] == [
+        ("renamed", "api:schemas/U/anyOf/new_param"), ("added", "api:schemas/U/anyOf/new_param/properties/c")]
+
+
 def test_path_parameters_are_merged_and_overridden() -> None:
     spec = _spec({}, paths={"/x/{id}": {
         "parameters": [{"name": "id", "in": "path", "required": True},

@@ -22,6 +22,17 @@ rules:
       kind: [openapi.schema, openapi.parameter, openapi.request, openapi.response,
              openapi.header, openapi.securityScheme, openapi.example, openapi.link]
     severity: info
+  # ... and a union member whose made-up name changed (its ref target or
+  # title): what it allows is diffed below the rename and judged there.
+  - match: "*:**/oneOf/*"
+    when: {op: renamed}
+    severity: info
+  - match: "*:**/anyOf/*"
+    when: {op: renamed}
+    severity: info
+  - match: "*:**/allOf/*"
+    when: {op: renamed}
+    severity: info
   - when:
       kind: "openapi.*"
       op: modified

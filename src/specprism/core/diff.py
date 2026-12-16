@@ -113,6 +113,9 @@ class _Differ:
             return self.same_target(x, y)
         return self.opts.same(sel, attr, x, y)
 
+    def _prose_only(self, changes: list[Change]) -> bool:
+        return all(c.op == "modified" and c.attr in self.opts.prose for c in changes)
+
     def same_target(self, x: str, y: str) -> bool:
         """True if node *x* in A and node *y* in B differ at most in prose attrs."""
         if (x, y) in self.targets:
@@ -127,7 +130,7 @@ class _Differ:
         self.targets[(x, y)] = True                          # assumed while comparing (cycles)
         out: list[Change] = []
         _Differ(self.opts, out, self.docs, self.targets).node(sel, na, nb)
-        same = all(c.op == "modified" and c.attr in self.opts.prose for c in out)
+        same = self._prose_only(out)
         self.targets[(x, y)] = same
         return same
 
@@ -161,6 +164,7 @@ class _Differ:
         if not (a.ordered or b.ordered):
             names.sort()
 
+        settings = self.opts.renames(sel) if self.opts.any_renames else None
         renamed = self._renames(sel, a, b)              # new name -> old name
         renamed_old = set(renamed.values())
         moved = _moved(a, b) if (a.ordered and b.ordered) else {}
@@ -173,10 +177,14 @@ class _Differ:
                     old = renamed[name]
                     ca = a.children[old]
                     old_sel = _sel(sel_a, old)
+                    inner: list[Change] = []
+                    _Differ(self.opts, inner, self.docs, self.targets).node(csel, ca, cb, old_sel)
+                    if settings and settings.ignore_identical and self._prose_only(inner):
+                        continue
                     self.out.append(Change(op="renamed", selector=str(csel), kind=cb.kind,
                                            old=str(old_sel), new=str(csel),
                                            source_a=ca.source, source_b=cb.source))
-                    self.node(csel, ca, cb, old_sel)
+                    self.out.extend(inner)
                 else:
                     self.out.append(Change(op="added", selector=str(csel), kind=cb.kind,
                                            source_b=cb.source))
@@ -234,11 +242,11 @@ class _Differ:
         """Share of attrs (equal under the configured comparators) and child
         names (with equal kinds) that two nodes have in common, in [0, 1].
 
-        Ignored attrs do not count.  Two nodes with nothing to compare score 0:
-        without evidence we do not claim a rename.
+        Ignored and prose attrs do not count.  Two nodes with nothing to compare
+        score 0: without evidence we do not claim a rename.
         """
         keys = [k for k in a.attrs.keys() | b.attrs.keys()
-                if self.opts.compare_mode(sel, k) is not Compare.IGNORE]
+                if k not in self.opts.prose and self.opts.compare_mode(sel, k) is not Compare.IGNORE]
         same_attrs = sum(
             1 for k in keys
             if k in a.attrs and k in b.attrs and self.same(sel, k, a.attrs[k], b.attrs[k])

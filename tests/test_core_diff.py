@@ -16,7 +16,7 @@ import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from specprism.core.compare import STRICT, DiffConfig
+from specprism.core.compare import STRICT, DiffConfig, DiffRule, RenameSettings
 from specprism.core.diff import Change, diff
 from specprism.core.ir import Document, Node, SourceRef
 from specprism.core.serialize import dump, dump_obj, load
@@ -211,7 +211,7 @@ def test_change_list_is_yaml_dumpable() -> None:
 # Comparators and config
 # ---------------------------------------------------------------------------
 
-from specprism.core.compare import COMPARATORS, Compare, DiffRule  # noqa: E402
+from specprism.core.compare import COMPARATORS, Compare  # noqa: E402
 from specprism.core.selector import SelectorError, parse  # noqa: E402
 
 
@@ -388,3 +388,20 @@ def test_refs_inside_targets_are_followed_and_cycles_end() -> None:
     b2 = _refs("T", **tree("T", "J"))
     b2.get("api:J").children["y"] = Node(kind="prop", name="y")
     assert any(c.attr == "ref" for c in diff(a, b2))
+
+
+def test_ignore_identical_renames_report_only_pairs_that_differ() -> None:
+    def tree(**members: Node) -> Document:
+        return _doc(api=Node(kind="ns", name="api", children={
+            "u": Node(kind="group", name="u", children={k: v.model_copy(update={"name": k})
+                                                         for k, v in members.items()})}))
+
+    quiet = DiffConfig(profile="strict", rules=[
+        DiffRule(match="api:u", renames=RenameSettings(threshold=0.5, ignore_identical=True))])
+    a = tree(old=_obj("a", "b", title="old"))
+    assert diff(a, tree(new=_obj("a", "b", title="new")), quiet) == []           # only the made-up name
+    changes = diff(a, tree(new=_obj("a", "b", "c", title="new")), quiet)
+    assert [(c.op, c.selector) for c in changes] == [
+        ("renamed", "api:u/new"), ("modified", "api:u/new"), ("added", "api:u/new/c")]
+    loud = DiffConfig(profile="strict", rules=[DiffRule(match="api:u", renames=RenameSettings(threshold=0.5))])
+    assert [c.op for c in diff(a, tree(new=_obj("a", "b", title="new")), loud)] == ["renamed", "modified"]

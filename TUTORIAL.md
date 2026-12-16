@@ -270,6 +270,10 @@ diff:
 
 `strict` compares exactly (`1` ≠ `1.0`); `standard` compares numbers by value;
 `lenient` treats lists as sets, ignores `doc`, and detects renames.
+`standard` and `lenient` also pair renamed `oneOf` / `anyOf` / `allOf`
+members (their names come from a `title` or ref target): a member whose
+content is unchanged is not reported, one that changed is a `renamed` pair
+with its changes (`ignore_identical: true` in a rule's `renames`).
 `standard` and `lenient` compare `ref` by **target**: a ref re-pointed to
 another schema is only a change if the two schemas differ in more than
 `prose` attrs (refs inside them are compared the same way), so moving a field

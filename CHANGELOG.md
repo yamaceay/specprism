@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.4.0 (2026-12-16)
 
 **Upgrading:** re-extract stored baselines. Some OpenAPI severities changed.
 

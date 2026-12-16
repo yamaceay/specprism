@@ -37,7 +37,7 @@ on the wire, while rewrites that mean the same thing (`enum: [x]` as
 ## Install
 
 ```bash
-uv tool install git+https://github.com/yamaceay/specprism@v0.4.1    # Python 3.11+
+uv tool install git+https://github.com/yamaceay/specprism@v0.5.0    # Python 3.11+
 ```
 
 ## Start here

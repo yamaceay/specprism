@@ -402,7 +402,7 @@
           "ruleId": "modified",
           "level": "error",
           "message": {
-            "text": "modified api:schemas/PaymentMethod: type object → null — v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet). SDK: PaymentMethod."
+            "text": "modified api:schemas/PaymentMethod: type object → null (type: object → BankTransfer | CardPayment | DigitalWallet) — v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet). SDK: PaymentMethod."
           },
           "locations": [
             {

@@ -36,6 +36,15 @@ while the version is 0.x, minor versions may change formats.
   `@used_in` too, and the policy's direction rules use it instead of
   selector patterns, so callbacks are judged by direction as well.
   Re-extract stored baselines.
+- Markdown reports put repeated findings on one line with a count and three
+  example selectors: the same edit (attr, old and new value) or, for other
+  ops, a node of the same name, with the same status and know-how. Groups of
+  three or fewer are listed as before; `changes`, `json` and `sarif` keep one
+  record per change. Stripe's 2026-12-16 version report shrinks from 3,188 to
+  881 lines.
+- Markdown and SARIF reports add the effective type of both sides when `type`
+  or `ref` appears or disappears, so a field that becomes a union reads
+  `type: string → null (type: string → string | tax_rate)`.
 
 ## 0.3.0 (2026-12-15)
 

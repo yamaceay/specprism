@@ -474,3 +474,32 @@ def test_text_report_leaves_derived_attrs_out_of_the_yaml_diff() -> None:
     text = render("text", judge(diff(a, b), a, b), a, b)
     assert "@used_in" not in text and "request:" in text
     assert "@used_in" in dump(b)                                   # extract output still shows it
+
+
+def test_markdown_groups_repeated_findings() -> None:
+    def api(n: int, limit: bool) -> Document:
+        schema = {"type": "integer", **({"maximum": 100} if limit else {})}
+        params = [{"name": "limit", "in": "query", "schema": schema}]
+        props = {"igic": {"type": "string"}} if not limit else {}
+        return _spec(paths={f"/p{i}": {"get": _op(None, None, params, False)} for i in range(n)},
+                     components={"schemas": {f"C{i}": {"type": "object", "properties": {"x": {}, **props}}
+                                             for i in range(n)}})
+
+    a, b = api(5, False), api(5, True)
+    md = render("md", judge(diff(a, b), a, b), a, b)
+    assert "- ❌ **modified** ×5 `…/parameters/query/limit/schema` · maximum: `null` → `100`" in md
+    assert "- ❌ **removed** ×5 `…/properties/igic`" in md
+    assert md.count("  - `api:") == 6 and md.count("… and 2 more") == 2         # 3 examples each
+    a, b = api(3, False), api(3, True)                                             # no more than the examples
+    md = render("md", judge(diff(a, b), a, b), a, b)
+    assert "×" not in md and md.count("· maximum: `null` → `100`") == 3
+
+
+def test_reports_spell_the_type_when_a_field_becomes_a_union() -> None:
+    a = _api(schemas={"T": OBJ}, response={"type": "string"})
+    b = _api(schemas={"T": OBJ}, response={"anyOf": [{"type": "string"}, REF_T]})
+    md = render("md", judge(diff(a, b), a, b), a, b)
+    assert "type: `string` → `null` (type: string → T | string)" in md
+    assert "(type: string → T | string)" in render("sarif", judge(diff(a, b), a, b), a, b)
+    c = _api(response={"type": "integer"})
+    assert "(type:" not in render("md", judge(diff(a, c), a, c), a, c)        # plain type change

@@ -3,3 +3,7 @@ site/
 __pycache__/
 *.pyc
 src/*.egg-info/
+.hypothesis/
+.pytest_cache/
+.ruff_cache/
+dist/

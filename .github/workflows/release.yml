@@ -1,0 +1,60 @@
+# Release on a pushed v* tag (scripts/tag.sh): test, build and check, upload to
+# PyPI, then publish the GitHub release with the changelog section.
+#
+# PyPI trusts this workflow directly (trusted publishing), so no API token is
+# stored. One-time setup: a PyPI (pending) publisher for project specprism,
+# workflow release.yml, environment pypi; and a GitHub environment "pypi"
+# limited to v* tags. See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Tests
+        run: |
+          uv sync --locked
+          uv run pytest
+
+      - name: Build and check
+        run: scripts/pypi.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/specprism
+    permissions:
+      contents: write          # the GitHub release
+      id-token: write          # trusted publishing
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release.sh "${GITHUB_REF_NAME#v}"

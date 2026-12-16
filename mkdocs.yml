@@ -50,5 +50,6 @@ nav:
       - adr/0004-ai-drafting-is-an-experimental-extra.md
       - adr/0005-derived-attrs.md
   - Contributing: contributing.md
+  - Releasing: releasing.md
   - Experimental:
       - Drafting with a model: ai.md

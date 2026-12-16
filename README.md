@@ -34,7 +34,7 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
 
 Other code languages (through tree-sitter), protobuf and SQL schemas are
 planned, not yet available. Readers are plugins, so you can add your own:
-see [Architecture and extending](docs/architecture.md#an-extractor).
+see [Architecture and extending](https://github.com/yamaceay/specprism/blob/master/docs/architecture.md#an-extractor).
 
 ## Tried on Stripe and OpenAI
 
@@ -73,7 +73,7 @@ uv run specprism check examples/payments_v1.yaml examples/payments_v2.yaml \
 cd examples/spec-and-code && uv run specprism check -f text
 ```
 
-More in [examples/README.md](examples/README.md).
+More in [examples/README.md](https://github.com/yamaceay/specprism/blob/master/examples/README.md).
 
 ## Use it in your repository
 
@@ -105,7 +105,7 @@ entries:
     scope: new                      # applies to this pull request only, retires once merged
 ```
 
-To run it on every pull request, see [docs/ci.md](docs/ci.md) (GitHub
+To run it on every pull request, see [docs/ci.md](https://github.com/yamaceay/specprism/blob/master/docs/ci.md) (GitHub
 Actions, PR comment and code scanning).
 
 ## Commands
@@ -131,13 +131,13 @@ configuration error.
 
 | | |
 |---|---|
-| [Tutorial](TUTORIAL.md) | every feature: projects, selectors, extractors, diff settings, know-how, drift, policy, reports, Python API |
-| [Examples](examples/README.md) | runnable examples |
-| [CI](docs/ci.md) | GitHub Actions setup |
-| [Architecture and extending](docs/architecture.md) | how it works inside; how to add an extractor or commands |
-| [Decision records](docs/adr/README.md) | why it is built this way |
-| [Contributing](CONTRIBUTING.md) | setup, tests, style, pull requests |
-| [Changelog](CHANGELOG.md) | what changed in each release |
+| [Tutorial](https://github.com/yamaceay/specprism/blob/master/TUTORIAL.md) | every feature: projects, selectors, extractors, diff settings, know-how, drift, policy, reports, Python API |
+| [Examples](https://github.com/yamaceay/specprism/blob/master/examples/README.md) | runnable examples |
+| [CI](https://github.com/yamaceay/specprism/blob/master/docs/ci.md) | GitHub Actions setup |
+| [Architecture and extending](https://github.com/yamaceay/specprism/blob/master/docs/architecture.md) | how it works inside; how to add an extractor or commands |
+| [Decision records](https://github.com/yamaceay/specprism/blob/master/docs/adr/README.md) | why it is built this way |
+| [Contributing](https://github.com/yamaceay/specprism/blob/master/CONTRIBUTING.md) | setup, tests, style, pull requests |
+| [Changelog](https://github.com/yamaceay/specprism/blob/master/CHANGELOG.md) | what changed in each release |
 
 ## Status
 
@@ -147,4 +147,4 @@ for now (see "What it reads today"). Feedback and issues are welcome.
 
 *Experimental:* an optional extra can draft know-how entries and Python
 rules with a language model, checked before anything is kept; nothing above
-needs it. See [docs/ai.md](docs/ai.md).
+needs it. See [docs/ai.md](https://github.com/yamaceay/specprism/blob/master/docs/ai.md).

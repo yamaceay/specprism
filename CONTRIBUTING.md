@@ -66,6 +66,9 @@ SPECPRISM=~/.cache/sp-bench/bin/specprism bench/openai.sh ~/.cache/sp-bench/open
 The copy is not editable, so edits made while a benchmark runs do not mix
 into its results. Pass the same work directory again to reuse the download.
 
+Releases are cut with the scripts in `scripts/`: see
+[Releasing](https://github.com/yamaceay/specprism/blob/master/docs/releasing.md).
+
 ### Code style
 
 - Every module starts with a docstring: its name, one line on what it does,

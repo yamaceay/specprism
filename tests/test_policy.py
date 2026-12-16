@@ -65,6 +65,7 @@ OBJ_REQ = {"type": "object", "required": ["a"], "properties": {"a": {"type": "st
 OBJ2 = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}
 OBJ2_REQ = {**OBJ2, "required": ["b"]}
 REF = {"$ref": "#/components/schemas/S"}
+REF_T = {"$ref": "#/components/schemas/T"}
 REQ = "api:endpoints/POST ~1x/request/content/application~1json/schema"
 RESP = "api:endpoints/POST ~1x/responses/200/content/application~1json/schema"
 HOOK_REQ = "api:webhooks/POST paid/request/content/application~1json/schema"
@@ -135,6 +136,16 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
      {"added api:schemas/S/properties/b": "breaking"}),                    # webhook response: input
     (_hook(response=REF, schemas={"S": OBJ_REQ}), _hook(response=REF, schemas={"S": OBJ}),
      {"modified api:schemas/S/properties/a required": "info"}),
+    # a component is on the wire where it is used: re-pointing a ref to an identical copy (prose
+    # aside) and dropping the original changes nothing; a ref to a different schema breaks there
+    (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"T": {**OBJ, "title": "T"}}, response=REF_T),
+     {"added api:schemas/T": "info", "removed api:schemas/S": "info"}),
+    (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"T": OBJ2}, response=REF_T),
+     {f"modified {RESP} ref": "breaking", "added api:schemas/T": "info", "removed api:schemas/S": "info"}),
+    (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"S": OBJ}, response=OBJ),
+     {f"modified {RESP} ref": "breaking", f"added {RESP}/properties": "info",
+      f"modified {RESP} type": "breaking"}),
+    (_api(), _spec(), {"removed api:endpoints": "breaking"}),
     # anywhere
     (_api(response=OBJ), _api(response={"type": "object"}), {f"removed {RESP}/properties": "breaking"}),
     (_api(schemas={"S": {"type": "string"}}), _api(schemas={"S": {"type": "integer"}}),

@@ -30,6 +30,13 @@ set; the diff itself never sets it.
 For ``modified``, an attr missing on one side is reported as ``None`` on that
 side.
 
+An attr compared by ``target`` (``ref`` in the default profile) holds the
+selector of another node.  When its value changes, the node it pointed to in
+A is diffed against the one it points to in B; if they differ only in prose
+attrs, nothing is reported.  Refs inside those nodes are compared the same
+way, and a pair already being compared counts as the same (so recursive
+schemas terminate).
+
 Output order is deterministic: pre-order traversal, namespaces and unordered
 children sorted by name, ordered children in B's order then A-only names.
 """
@@ -42,7 +49,7 @@ from pydantic import BaseModel
 
 from .compare import DEFAULT, Compare, DiffConfig, DiffOptions
 from .ir import Document, Node, SourceRef, child_order
-from .selector import Selector
+from .selector import Selector, SelectorError, parse
 
 Op = Literal["added", "removed", "modified", "moved", "renamed"]
 
@@ -73,7 +80,7 @@ def _resolve(options: DiffOptions | DiffConfig | None) -> DiffOptions:
 def diff(a: Document, b: Document, options: DiffOptions | DiffConfig | None = None) -> list[Change]:
     """Return the structural changes needed to go from *a* to *b*."""
     out: list[Change] = []
-    _Differ(_resolve(options), out).children(None, a.root, b.root)
+    _Differ(_resolve(options), out, (a, b)).children(None, a.root, b.root)
     return out
 
 
@@ -92,9 +99,37 @@ def _sel(parent: Selector | None, name: str) -> Selector:
 
 
 class _Differ:
-    def __init__(self, opts: DiffOptions, out: list[Change]) -> None:
+    def __init__(self, opts: DiffOptions, out: list[Change],
+                 docs: tuple[Document, Document] | None = None,
+                 targets: dict[tuple[str, str], bool] | None = None) -> None:
         self.opts = opts
         self.out = out
+        self.docs = docs
+        self.targets = {} if targets is None else targets   # (ref in A, ref in B) -> same?
+
+    def same(self, sel: Selector, attr: str, x: Any, y: Any) -> bool:
+        if (self.docs and isinstance(x, str) and isinstance(y, str) and x != y
+                and self.opts.compare_mode(sel, attr) is Compare.TARGET):
+            return self.same_target(x, y)
+        return self.opts.same(sel, attr, x, y)
+
+    def same_target(self, x: str, y: str) -> bool:
+        """True if node *x* in A and node *y* in B differ at most in prose attrs."""
+        if (x, y) in self.targets:
+            return self.targets[(x, y)]
+        a, b = self.docs  # type: ignore[misc]
+        try:
+            na, nb, sel = a.get(x), b.get(y), parse(y)
+        except SelectorError:
+            return False
+        if na is None or nb is None:
+            return False
+        self.targets[(x, y)] = True                          # assumed while comparing (cycles)
+        out: list[Change] = []
+        _Differ(self.opts, out, self.docs, self.targets).node(sel, na, nb)
+        same = all(c.op == "modified" and c.attr in self.opts.prose for c in out)
+        self.targets[(x, y)] = same
+        return same
 
     def node(self, sel: Selector, a: Node, b: Node, sel_a: Selector | None = None) -> None:
         """Diff *a* and *b*; *sel_a* is *a*'s selector when it differs (below a rename)."""
@@ -104,15 +139,15 @@ class _Differ:
             self.out.append(Change(op="modified", selector=s, kind=b.kind, attr=attr,
                                    old=old, new=new, source_a=a.source, source_b=b.source))
 
-        if not self.opts.same(sel, KIND_ATTR, a.kind, b.kind):
+        if not self.same(sel, KIND_ATTR, a.kind, b.kind):
             modified(KIND_ATTR, a.kind, b.kind)
-        if not self.opts.same(sel, ORDERED_ATTR, a.ordered, b.ordered):
+        if not self.same(sel, ORDERED_ATTR, a.ordered, b.ordered):
             modified(ORDERED_ATTR, a.ordered, b.ordered)
 
         for key in sorted(a.attrs.keys() | b.attrs.keys()):
             in_a, in_b = key in a.attrs, key in b.attrs
             if in_a and in_b:
-                if self.opts.same(sel, key, a.attrs[key], b.attrs[key]):
+                if self.same(sel, key, a.attrs[key], b.attrs[key]):
                     continue
             elif self.opts.compare_mode(sel, key) is Compare.IGNORE:
                 continue
@@ -206,7 +241,7 @@ class _Differ:
                 if self.opts.compare_mode(sel, k) is not Compare.IGNORE]
         same_attrs = sum(
             1 for k in keys
-            if k in a.attrs and k in b.attrs and self.opts.same(sel, k, a.attrs[k], b.attrs[k])
+            if k in a.attrs and k in b.attrs and self.same(sel, k, a.attrs[k], b.attrs[k])
         )
         child_names = a.children.keys() | b.children.keys()
         same_children = sum(

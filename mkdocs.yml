@@ -40,6 +40,7 @@ nav:
   - Case studies:
       - case-studies/index.md
       - Stripe: case-studies/stripe.md
+      - OpenAI: case-studies/openai.md
   - Architecture and extending: architecture.md
   - Decision records:
       - adr/README.md

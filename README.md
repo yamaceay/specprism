@@ -36,14 +36,17 @@ Other code languages (through tree-sitter), protobuf and SQL schemas are
 planned, not yet available. Readers are plugins, so you can add your own:
 see [Architecture and extending](docs/architecture.md#an-extractor).
 
-## Tried on Stripe
+## Tried on Stripe and OpenAI
 
 On eleven monthly versions of Stripe's 5 MB OpenAPI spec, specprism flags
 every breaking change Stripe documents for its 2026-09-30 release that the
 spec shows (new response enum values are warnings unless you ask otherwise),
-and its breaking findings in the "additive" monthly versions are real
-removals and type changes, not noise. About 3 seconds per check. See the
-[case study](https://yamaceay.github.io/specprism/case-studies/stripe/).
+and its breaking findings in the "additive" monthly versions are all removed
+fields ([case study](https://yamaceay.github.io/specprism/case-studies/stripe/)). On 150 consecutive commits of OpenAI's spec,
+it stays silent on every documentation-only commit and flags every removal
+on the wire, while rewrites that mean the same thing (`enum: [x]` as
+`const: x`, restructured `allOf`) are not changes
+([case study](https://yamaceay.github.io/specprism/case-studies/openai/)). A check takes 1.5 to 3 seconds.
 
 ## Install
 

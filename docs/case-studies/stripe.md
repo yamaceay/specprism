@@ -25,27 +25,27 @@ to December 2026, with default settings and no know-how.
 | 2026-05-27 → 2026-06-24 | 6 | 8 | 156 | 7 |
 | 2026-06-24 → 2026-07-29 | 4 | 18 | 240 | 13 |
 | 2026-07-29 → 2026-08-26 | 1 | 10 | 255 | 7 |
-| 2026-08-26.dahlia → **2026-09-30.endive** | 71 | 129 | 885 | 66 |
-| 2026-09-30 → 2026-10-28 | 2 | 72 | 977 | 9 |
+| 2026-08-26.dahlia → **2026-09-30.endive** | 71 | 129 | 886 | 66 |
+| 2026-09-30 → 2026-10-28 | 0 | 72 | 979 | 9 |
 | 2026-10-28 → 2026-11-18 | 0 | 7 | 319 | 11 |
 | 2026-11-18 → 2026-12-16 | 8 | 2,380 | 774 | 11 |
 
-Each check takes about 3 seconds and 270 MB. In the eight monthly versions,
-breaking findings dropped from 83 in 0.3.0 to 31, and **all 31 are real
-changes worth a look**:
+Each check takes about 3 seconds and under 300 MB. In the eight monthly
+versions, breaking findings dropped from 83 in 0.3.0 to 29, and **all 29 are
+real breaking changes**:
 
 - 19 fields removed, e.g. `card.iin` and most request parameters of
   `POST /v1/terminal/refunds`;
 - 9 terminal reader responses that may now return a deleted reader
   (`terminal.reader` → `deleted_terminal.reader | terminal.reader`);
-- 1 field that became a union (`string` → `string | tax_rate`);
-- 2 fields whose ref now points to a different schema.
+- 1 field that became a union (`string` → `string | tax_rate`).
 
-The 52 that disappeared were all false alarms. Stripe often moves a field to
+The 54 that disappeared were false alarms or rated too high. Stripe often moves a field to
 an identical copy of its schema, renames the `title` of a union member, or
 writes out a default (`additionalProperties: true`). specprism now compares a
-re-pointed ref by what the two schemas contain, pairs renamed union members by
-content, and drops stated defaults.
+re-pointed ref by what the two schemas contain (and reports their differences
+where the ref is used), pairs renamed union members by content, and drops
+stated defaults.
 
 ## The `endive` release
 

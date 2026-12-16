@@ -43,7 +43,7 @@ every breaking change Stripe documents for its 2026-09-30 release that the
 spec shows (new response enum values are warnings unless you ask otherwise),
 and its breaking findings in the "additive" monthly versions are real
 removals and type changes, not noise. About 3 seconds per check. See the
-[case study](https://yamaceay.github.io/specprism/stripe/).
+[case study](https://yamaceay.github.io/specprism/case-studies/stripe/).
 
 ## Install
 

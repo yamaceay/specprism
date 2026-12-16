@@ -29,7 +29,7 @@ every breaking change Stripe documents for its 2026-09-30 release that the
 spec shows (new response enum values are warnings unless you ask otherwise),
 and its breaking findings in the "additive" monthly versions are real
 removals and type changes, not noise. About 3 seconds per check. See the
-[case study](stripe.md).
+[case study](case-studies/stripe.md).
 
 ## Install
 
@@ -42,6 +42,7 @@ uv tool install git+https://github.com/yamaceay/specprism@v0.4.0    # Python 3.1
 - [Examples](examples.md): runnable in two minutes.
 - [Tutorial](tutorial.md): every feature, step by step.
 - [CI](ci.md): check every pull request with GitHub Actions.
+- [Case studies](case-studies/index.md): specprism on real API histories.
 - [Architecture and extending](architecture.md): how it works inside, and
   how to add a source format or commands.
 - [Decision records](adr/README.md) and [Contributing](contributing.md).

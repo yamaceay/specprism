@@ -17,6 +17,7 @@ Rules are applied in order on top of the profile; for any question the
 
     diff:
       profile: standard          # strict | standard | lenient
+      prose: [doc, title]        # see the ``target`` comparator
       rules:
         - match: "api:**"        # selector pattern (see selector.py)
           attrs: [doc]           # optional; omitted = every attr
@@ -35,6 +36,11 @@ Comparators
 ``set``       lists compare as sets (order and duplicates ignored), elements
               compared ``numeric``; non-lists fall back to ``numeric``.
 ``casefold``  strings compare case-insensitively; otherwise ``numeric``.
+``target``    for an attr holding a selector (``ref``): the same if equal, or
+              if the nodes they point to (in A and in B) differ only in
+              *prose* attrs (``doc``, ``title`` by default).  Re-pointing a
+              ref to an identical copy of its target is not a change.  Needs
+              both documents; without them it falls back to ``numeric``.
 ``ignore``    never reported.
 
 The pseudo-attrs ``@kind`` and ``@ordered`` go through the same lookup, so a
@@ -45,14 +51,16 @@ every profile; a rule naming them in ``attrs`` reports them again.
 Profiles
 --------
 ``strict``    exact everywhere, no rename detection.
-``standard``  numeric everywhere, no rename detection.  (default)
+``standard``  numeric everywhere, ``ref`` by ``target``, no rename detection.
+              (default)
 ``lenient``   ``set`` everywhere (so scalars are numeric, lists unordered);
-              ``doc`` ignored; rename detection on (threshold 0.8).
+              ``ref`` by ``target``; ``doc`` ignored; rename detection on
+              (threshold 0.8).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from enum import StrEnum
 from typing import Literal
 
@@ -70,6 +78,7 @@ class Compare(StrEnum):
     NUMERIC = "numeric"
     SET = "set"
     CASEFOLD = "casefold"
+    TARGET = "target"
     IGNORE = "ignore"
 
 
@@ -106,6 +115,7 @@ COMPARATORS: dict[Compare, Callable[[AttrValue, AttrValue], bool]] = {
     Compare.NUMERIC: _numeric,
     Compare.SET: _set,
     Compare.CASEFOLD: _casefold,
+    Compare.TARGET: _numeric,             # the diff resolves targets when it has both documents
     Compare.IGNORE: lambda a, b: True,
 }
 
@@ -142,14 +152,15 @@ class DiffRule(BaseModel):
 ProfileName = Literal["strict", "standard", "lenient"]
 
 _OFF = RenameSettings(enabled=False)
+_TARGETS = DiffRule(match="**", attrs=["ref"], compare=Compare.TARGET)
 
 PROFILES: dict[str, tuple[Compare, RenameSettings, list[DiffRule]]] = {
     "strict": (Compare.EXACT, _OFF, []),
-    "standard": (Compare.NUMERIC, _OFF, []),
+    "standard": (Compare.NUMERIC, _OFF, [_TARGETS]),
     "lenient": (
         Compare.SET,           # lists as sets; scalars fall back to numeric
         RenameSettings(enabled=True, threshold=0.8),
-        [DiffRule(match="**", attrs=["doc"], compare=Compare.IGNORE)],
+        [_TARGETS, DiffRule(match="**", attrs=["doc"], compare=Compare.IGNORE)],
     ),
 }
 
@@ -161,6 +172,7 @@ class DiffConfig(BaseModel):
 
     profile: ProfileName = "standard"
     rules: list[DiffRule] = []
+    prose: list[str] = ["doc", "title"]     # attrs that describe, not define (see ``target``)
 
     # -- convenience constructors ------------------------------------------
 
@@ -179,16 +191,17 @@ class DiffConfig(BaseModel):
 
     def resolve(self) -> DiffOptions:
         default_compare, default_renames, profile_rules = PROFILES[self.profile]
-        return DiffOptions(default_compare, default_renames, [*profile_rules, *self.rules])
+        return DiffOptions(default_compare, default_renames, [*profile_rules, *self.rules], self.prose)
 
 
 class DiffOptions:
     """Resolved, query-able form of a :class:`DiffConfig`."""
 
     def __init__(self, default_compare: Compare, default_renames: RenameSettings,
-                 rules: list[DiffRule]) -> None:
+                 rules: list[DiffRule], prose: Iterable[str] = ("doc", "title")) -> None:
         self.default_compare = default_compare
         self.default_renames = default_renames
+        self.prose = frozenset(prose)
         self._rules: list[tuple[Pattern, DiffRule]] = [(parse_pattern(r.match), r) for r in rules]
         self._compare_rules = [(p, r) for p, r in self._rules if r.compare is not None]
         self._rename_rules = [(p, r) for p, r in self._rules if r.renames is not None]

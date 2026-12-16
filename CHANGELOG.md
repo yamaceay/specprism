@@ -11,7 +11,13 @@ while the version is 0.x, minor versions may change formats.
   extracting (`additionalProperties`, `unevaluatedProperties`, `items`,
   `additionalItems`, `unevaluatedItems`, `propertyNames` set to `true` or `{}`;
   `minLength`, `minItems`, `minProperties` set to `0`), so writing a default
-  out is not a change. Re-extract stored baselines.
+  out is not a change. Re-extract stored baselines. Removing or renaming a 
+  component is **info**; its uses are reported where they are. Together, on 
+  Stripe's eight monthly API versions of 2026, breaking findings drop from 83 to 55.
+- Diff: the `standard` and `lenient` profiles compare `ref` by its target (new
+  comparator `target`). A ref re-pointed to a schema that differs only in
+  prose (`doc`, `title`; set with `diff.prose`) is not a change; refs inside
+  are followed. `strict` still compares names.
 
 ## 0.3.0 (2026-12-15)
 

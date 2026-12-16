@@ -8,7 +8,7 @@ also run by hand.
 
 | Script | Does |
 |---|---|
-| `scripts/bump.sh VERSION` | sets the version, moves pinned install commands, opens the changelog section, refreshes `uv.lock` |
+| `scripts/bump.sh VERSION` (e.g. `0.6.0`, `0.6.0rc1`) | sets the version, moves pinned install commands, opens the changelog section, refreshes `uv.lock` |
 | `scripts/changelog.sh [VERSION]` | prints a version's changelog section |
 | `scripts/tag.sh [-y]` | checks master and the changelog, then tags `vVERSION` and pushes the tag |
 | `scripts/pypi.sh [--test\|--publish]` | builds `dist/`, checks it (twine, source contents, the installed wheel), optionally uploads |
@@ -24,6 +24,15 @@ also run by hand.
 
 A version on PyPI cannot be replaced: if something is wrong after the upload,
 fix it and release the next patch version.
+
+## Pre-releases
+
+A version ending in `aN`, `bN` or `rcN` (`scripts/bump.sh 0.6.0rc1`) is a
+pre-release. It is cut like any release and goes to PyPI and GitHub, but
+installers skip it unless it is asked for (`uv tool install specprism==0.6.0rc1`
+or `--prerelease allow`), GitHub marks it as a pre-release rather than the
+latest release, and the install commands in the docs stay on the last stable
+version. Each pre-release gets its own changelog section.
 
 ## Trying it first
 

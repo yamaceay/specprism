@@ -4,9 +4,11 @@
 #   scripts/release.sh [VERSION]      (default: the version in pyproject.toml)
 #
 # The notes link the release pull request (the "(#N)" in the tagged commit's
-# subject) and copy the version's CHANGELOG.md section; files in dist/ are
-# attached. The release workflow runs this after the PyPI upload; run it by
-# hand only if that step failed. Needs gh, logged in (GH_TOKEN in CI).
+# subject) and copy the version's CHANGELOG.md section; the version's files in
+# dist/ are attached. A pre-release version (0.6.0rc1) makes a GitHub
+# pre-release, which does not become the latest release. The release workflow
+# runs this after the PyPI upload; run it by hand only if that step failed.
+# Needs gh, logged in (GH_TOKEN in CI).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,6 +24,8 @@ pr=$(git log -1 --format=%s "$tag^{commit}" | sed -n 's/.*(#\([0-9]*\))$/\1/p')
   scripts/changelog.sh "$version"
 } > "$notes"
 
+kind=--latest
+[[ ! $version =~ [a-z] ]] || kind=--prerelease
 shopt -s nullglob
-gh release create "$tag" --verify-tag --title "specprism $version" \
-  --notes-file "$notes" dist/*
+gh release create "$tag" --verify-tag "$kind" --title "specprism $version" \
+  --notes-file "$notes" dist/specprism-"$version"[-.]*

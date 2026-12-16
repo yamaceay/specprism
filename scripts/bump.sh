@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
 # Bump the version for a release.
 #
-#   scripts/bump.sh VERSION
+#   scripts/bump.sh VERSION      e.g. 0.6.0, or a pre-release: 0.6.0a1, 0.6.0b1, 0.6.0rc1
 #
 # Sets the version in pyproject.toml, moves the pinned install commands in the
-# docs (specprism@OLD, specprism@vOLD) to VERSION, opens a CHANGELOG.md section
-# for VERSION (from "## Unreleased" if there is one) and refreshes uv.lock.
-# Commit the result as its own release pull request.
+# docs (specprism@X.Y.Z, specprism@vX.Y.Z) to VERSION unless it is a
+# pre-release, opens a CHANGELOG.md section for VERSION (from "## Unreleased"
+# if there is one) and refreshes uv.lock. Commit the result as its own release
+# pull request.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 new=${1:?usage: scripts/bump.sh VERSION}
-[[ $new =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $new" >&2; exit 1; }
+[[ $new =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]] || { echo "not a version: $new (X.Y.Z or X.Y.Z{a,b,rc}N)" >&2; exit 1; }
 old=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
 [ "$new" != "$old" ] || { echo "already at $new" >&2; exit 1; }
 
 perl -pi -e "s/^version = \"\\Q$old\\E\"\$/version = \"$new\"/" pyproject.toml
-perl -pi -e "s/specprism\@(v?)\\Q$old\\E\\b/specprism\@\${1}$new/g" README.md TUTORIAL.md docs/*.md
+[[ $new =~ [a-z] ]] ||   # the docs stay on the latest stable version
+  perl -pi -e "s/specprism\@(v?)\\d+\\.\\d+\\.\\d+(?!\\w|\\.\\d)/specprism\@\${1}$new/g" README.md TUTORIAL.md docs/*.md
 
 today=$(date +%F)
 if grep -q '^## Unreleased' CHANGELOG.md; then

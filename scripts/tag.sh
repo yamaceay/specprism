@@ -22,9 +22,10 @@ git fetch -q --tags origin master
 notes=$(scripts/changelog.sh "$version") || die "CHANGELOG.md has no section for $version"
 ! grep -q TODO <<<"$notes" || die "the CHANGELOG.md section for $version still has a TODO"
 
-echo "Tagging $(git log -1 --format='%h %s') as $tag"
+kind=release; [[ ! $version =~ [a-z] ]] || kind=pre-release
+echo "Tagging $(git log -1 --format='%h %s') as $tag ($kind)"
 if [ "${1:-}" != -y ]; then
-  read -rp "Push $tag to origin (publishes to PyPI)? [y/N] " answer
+  read -rp "Push $tag to origin (publishes the $kind to PyPI and GitHub)? [y/N] " answer
   [ "$answer" = y ] || die "stopped"
 fi
 git tag -a "$tag" -m "specprism $version"

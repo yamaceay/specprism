@@ -342,7 +342,7 @@ def show(selector: Annotated[str, typer.Argument(help="e.g. 'api:schemas/Payment
          expand_refs: ExpandRefs = False, flatten_allof: FlattenAllOf = False) -> None:
     """Print one node of the tree."""
     project = _single(spec, config, rev, Tuning(expand_refs=expand_refs, flatten_allof=flatten_allof))
-    node = _load(project, rev).get(selector)
+    node = _load(project, rev).resolve(selector)
     if node is None:
         raise ValueError(f"{selector}: no such node")
     write(dump_obj({node.name or selector: node_to_dict(node)}), output)

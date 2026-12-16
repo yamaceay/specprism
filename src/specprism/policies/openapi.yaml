@@ -123,3 +123,47 @@ rules:
   - when: {kind: "openapi.*", op: modified, attr: required, attr_old: {required: true},
            context: {"@used_in": [input]}}
     severity: info
+
+  # A union member is a shape the data may take, judged like an enum value:
+  # one that goes breaks those who write it (data the API reads); one that
+  # comes is safe there and a warning where readers may meet a shape they do
+  # not know (to fail on it, add a rule: {match: "*:**/oneOf/*", when: {op:
+  # added, context: {"@used_in": [output]}}} -> breaking).
+  - match: "*:**/oneOf/*"
+    when: &member-added {op: added}
+    severity: warning
+  - match: "*:**/oneOf/*"
+    when: &member-added-input {op: added, context: {"@used_in": [input]}}
+    severity: info
+  - match: "*:**/oneOf/*"
+    when: &member-removed-output {op: removed, context: {"@used_in": [output]}}
+    severity: info
+  - match: "*:**/anyOf/*"
+    when: *member-added
+    severity: warning
+  - match: "*:**/anyOf/*"
+    when: *member-added-input
+    severity: info
+  - match: "*:**/anyOf/*"
+    when: *member-removed-output
+    severity: info
+
+  # An integer is a number: number -> integer narrows, integer -> number widens.
+  - when: {kind: "openapi.*", op: modified, attr: type, attr_old: {type: number},
+           attr_new: {type: integer}, context: {"@used_in": [output]}}
+    severity: info
+  - when: {kind: "openapi.*", op: modified, attr: type, attr_old: {type: integer},
+           attr_new: {type: number}, context: {"@used_in": [input]}}
+    severity: info
+
+  # oneOf -> anyOf (data may match several members) loosens; anyOf -> oneOf
+  # tightens.  The members are compared below the renamed group.
+  - match: "*:**/anyOf"
+    when: {op: renamed}
+    severity: warning
+  - match: "*:**/anyOf"
+    when: {op: renamed, context: {"@used_in": [input]}}
+    severity: info
+  - match: "*:**/oneOf"
+    when: {op: renamed, context: {"@used_in": [output]}}
+    severity: info

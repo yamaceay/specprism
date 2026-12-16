@@ -128,24 +128,33 @@ class Document(BaseModel):
             node = node.children.get(seg)
         return node
 
-    def resolve(self, selector: str | Selector) -> Node | None:
-        """Like :meth:`get`, but through refs: where a segment is missing on a node with a ``ref``
-        attr, continue in the node it points to.  Changes found below a re-pointed ref are
-        reported at such selectors (see :mod:`.diff`)."""
+    def resolve(self, selector: str | Selector, merged: tuple[str, ...] = ("allOf",)) -> Node | None:
+        """Like :meth:`get`, but where a segment is missing, look in the node a ``ref`` attr points
+        to and in the members of the *merged* child groups.  The diff reports changes below a
+        re-pointed ref or a merged ``allOf`` at such selectors (see :mod:`.diff`)."""
         from .selector import Selector, SelectorError, parse
 
-        sel = selector if isinstance(selector, Selector) else parse(selector)
-        node, seen = self.root.children.get(sel.namespace), set()
-        for seg in sel.segments:
-            while node is not None and seg not in node.children and isinstance(
-                    ref := node.attrs.get("ref"), str) and ref not in seen:
+        def find(node: Node, seg: str, seen: set[str]) -> Iterator[Node]:
+            if seg in node.children:
+                yield node.children[seg]
+                return
+            if isinstance(ref := node.attrs.get("ref"), str) and ref not in seen:
                 seen.add(ref)
                 try:
-                    node = self.get(ref)
+                    target = self.get(ref)
                 except SelectorError:
-                    return None
-            node = node.children.get(seg) if node is not None else None
-        return node
+                    target = None
+                if target is not None:
+                    yield from find(target, seg, seen)
+            for key in merged:
+                for member in (g.children.values() if (g := node.children.get(key)) else ()):
+                    yield from find(member, seg, seen)
+
+        sel = selector if isinstance(selector, Selector) else parse(selector)
+        nodes = [n] if (n := self.root.children.get(sel.namespace)) is not None else []
+        for seg in sel.segments:            # every match: properties may be spread over members
+            nodes = [m for n in nodes for m in find(n, seg, set())]
+        return nodes[0] if nodes else None
 
     def walk(self) -> Iterator[tuple[Selector, Node]]:
         """Yield ``(selector, node)`` for every node below the root, pre-order,

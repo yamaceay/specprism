@@ -62,7 +62,8 @@ and so are schema keywords that state their default (``additionalProperties``,
 ``type``, ``tags`` and ``requires`` are sorted; ``security`` requirements are
 rendered as sorted strings (``"apiKey & oauth2[read, write]"``; ``{}`` is
 ``"anonymous"``).  ``required`` names without a matching property are kept
-as ``requires``.
+as ``requires``, except that a name one ``allOf`` member requires and an
+inline sibling defines marks that property ``required``.
 
 Variants
 --------
@@ -77,14 +78,21 @@ Canonicalization (configurable)
                    ``nullable: true``; a single remaining member is merged into
                    its parent when their keywords do not clash.
 ``sort_enums``     enums of strings are sorted.
+``const_as_enum``  ``const: x`` becomes ``enum: [x]`` (they allow the same value).
+``unwrap_unions``  a ``oneOf`` / ``anyOf`` / ``allOf`` with one member is that
+                   member, merged into its parent when their keywords do not
+                   clash (a ``discriminator`` beside it is dropped).
+``invert_not``     ``not: {type: [...]}`` becomes the ``type`` list it leaves
+                   (``not: {type: [array, string]}`` is ``type: [boolean,
+                   null, number, object]``), when the schema has no ``type``.
 ``flatten_allof``  ``allOf`` of plain objects is merged into its parent when no
                    keyword clashes (differing prose is not a clash; the outer or
                    first wins).
 ``expand_refs``    components are inlined where used (they are still emitted);
                    recursion stops at a ``ref`` attr.
 
-Profiles: ``strict`` (none), ``standard`` (fold_nulls, sort_enums; default),
-``lenient`` (standard + flatten_allof).  Rules scope switches to selector
+Profiles: ``strict`` (none), ``standard`` (all but flatten_allof and
+expand_refs; default), ``lenient`` (standard + flatten_allof).  Rules scope switches to selector
 patterns; the last matching rule wins per switch, as in :mod:`..core.compare`::
 
     profile: standard
@@ -139,6 +147,7 @@ ANY_BY_DEFAULT = frozenset({"additionalProperties", "unevaluatedProperties", "ad
 ZERO_BY_DEFAULT = frozenset({"minLength", "minItems", "minProperties"})
 SORTED = frozenset({"type", "tags", "requires"})
 PROSE = frozenset({"title", "description"})
+TYPES = frozenset({"array", "boolean", "integer", "null", "number", "object", "string"})
 RENAMED = {"requestBody": "request"}
 
 Attrs = dict[str, AttrValue]
@@ -158,6 +167,9 @@ class Canon(BaseModel):
 
     fold_nulls: bool | None = None
     sort_enums: bool | None = None
+    const_as_enum: bool | None = None
+    unwrap_unions: bool | None = None
+    invert_not: bool | None = None
     flatten_allof: bool | None = None
     expand_refs: bool | None = None
 
@@ -171,10 +183,11 @@ class CanonRule(Canon):
         return self
 
 
-_STANDARD = Canon(fold_nulls=True, sort_enums=True, flatten_allof=False, expand_refs=False)
+_STANDARD = Canon(fold_nulls=True, sort_enums=True, const_as_enum=True, unwrap_unions=True,
+                  invert_not=True, flatten_allof=False, expand_refs=False)
 
 PROFILES: dict[str, Canon] = {
-    "strict": Canon(fold_nulls=False, sort_enums=False, flatten_allof=False, expand_refs=False),
+    "strict": Canon(**dict.fromkeys(Canon.model_fields, False)),
     "standard": _STANDARD,
     "lenient": _STANDARD.model_copy(update={"flatten_allof": True}),
 }
@@ -389,8 +402,14 @@ class _Extractor:
                 return Node(kind=kind, name=name, attrs={"schema": _scalar(body)} | ref,
                             source=self._source(raw))
             canon = self.cfg.at(sel)
+            if canon.invert_not:
+                body = _invert_not(body)
             if canon.fold_nulls:
                 body = _fold_nulls(body)
+            if canon.unwrap_unions:
+                body = _unwrap_unions(body, keep_ref=bool(ref))
+            if canon.const_as_enum and "const" in body and "enum" not in body:
+                body = {("enum" if k == "const" else k): ([v] if k == "const" else v) for k, v in body.items()}
             if canon.flatten_allof:
                 body = self._flatten_allof(body, expand=bool(canon.expand_refs))
             if "$ref" in body and not ref:                       # folded onto a $ref member
@@ -424,6 +443,8 @@ class _Extractor:
                              else [f"[{i}]" for i in range(len(value))])
                     for n, v in zip(names, value, strict=True):
                         group.add(self._schema("openapi.schema", n, v, csel.child(n)))
+                    if key == "allOf":
+                        _share_required(group)
                 _add(node, group)
             return node
 
@@ -661,6 +682,56 @@ def _fold_nulls(s: dict[str, Any]) -> dict[str, Any]:
         else:
             s[key] = kept
     return s | {"nullable": True} if nullable else s
+
+
+def _share_required(group: Node) -> None:
+    """In ``allOf`` members (which all apply), a name one member requires and an inline sibling
+    defines is marked ``required`` on the sibling's property instead."""
+    members = list(group.children.values())
+    for m in members:
+        kept = []
+        for name in m.attrs.get("requires") or ():
+            props = [p.children[name] for o in members
+                     if (p := o.children.get("properties")) and name in p.children]
+            for prop in props:
+                prop.attrs["required"] = True
+            if not props:
+                kept.append(name)
+        if kept:
+            m.attrs["requires"] = kept
+        else:
+            m.attrs.pop("requires", None)
+
+
+def _invert_not(s: dict[str, Any]) -> dict[str, Any]:
+    """``not: {type: [...]}`` -> the ``type`` list it leaves, when *s* has no ``type``."""
+    neg = s.get("not")
+    if "type" in s or not isinstance(neg, dict) or not neg.keys() <= {"type", *PROSE}:
+        return s
+    types = neg.get("type")
+    types = {types} if isinstance(types, str) else set(types) if isinstance(types, list) else None
+    if not types or not types <= TYPES or ("integer" in types and "number" not in types):
+        return s                                   # "not integer" leaves non-integer numbers
+    left = sorted(TYPES - types - ({"integer"} if "number" in types else set()))
+    if "number" in left:
+        left.remove("integer")                     # integer is a number
+    if not left:
+        return s
+    return {k: v for k, v in s.items() if k != "not"} | {"type": left[0] if len(left) == 1 else left}
+
+
+def _unwrap_unions(s: dict[str, Any], *, keep_ref: bool) -> dict[str, Any]:
+    """Merge the only member of a ``oneOf`` / ``anyOf`` / ``allOf`` into *s* when no keyword
+    clashes (prose aside); *keep_ref*: *s* came through a ref, so a ``$ref`` member stays."""
+    while True:
+        key = next((k for k in VARIANTS if isinstance(m := s.get(k), list) and len(m) == 1
+                    and isinstance(m[0], dict)), None)
+        if key is None:
+            return s
+        only, rest = s[key][0], {k: v for k, v in s.items() if k not in (key, "discriminator")}
+        if (only.keys() & rest.keys()) - PROSE or (keep_ref and "$ref" in only):
+            return s
+        s = {**only, **rest}
 
 
 def _variant_names(members: list[Any]) -> list[str]:

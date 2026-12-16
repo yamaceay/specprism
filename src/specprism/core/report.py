@@ -39,9 +39,9 @@ from typing import Any, Literal
 from .diff import Change
 from .ir import Document, SourceRef
 from .policy import SEVERITIES, Finding, Verdict
-from .selector import parse
+from .selector import Selector, parse
 from .serialize import dump, dump_obj
-from .typemap import TypeMap
+from .typemap import VARIANTS, TypeMap
 
 Format = Literal["text", "changes", "json", "md", "sarif"]
 
@@ -107,10 +107,14 @@ _SPELL = TypeMap(profile="strict")
 
 
 def _types(c: Change, a: Document | None, b: Document | None) -> str:
-    """`` (type: X → Y)`` when *c* makes a node a union or a ref or stops it being one, else ``""``."""
-    if c.op != "modified" or c.attr not in ("type", "ref") or (c.old is not None and c.new is not None):
+    """`` (type: X → Y)`` when *c* makes a node a union or a ref or stops it being one, or adds or
+    removes a union member (spelling the union), else ``""``."""
+    sel = parse(c.selector)
+    if c.op in ("added", "removed") and len(sel.segments) > 1 and sel.segments[-2] in VARIANTS:
+        sel = Selector(sel.namespace, sel.segments[:-2])
+    elif c.op != "modified" or c.attr not in ("type", "ref") or (c.old is not None and c.new is not None):
         return ""
-    na, nb = (doc.resolve(c.selector) if doc else None for doc in (a, b))
+    na, nb = (doc.resolve(sel) if doc else None for doc in (a, b))
     old, new = (str(_SPELL.spelling(n)) if n is not None else "" for n in (na, nb))
     return f" (type: {old or '?'} → {new or '?'})" if old != new else ""
 
@@ -123,6 +127,8 @@ def _line(f: Finding, where: str | None = None, a: Document | None = None,
         text += f" · {c.attr}: {_value(c.old)} → {_value(c.new)}{_types(c, a, b)}"
     elif c.drift:
         text += " · no counterpart"
+    elif c.op in ("added", "removed"):
+        text += _types(c, a, b).replace(" (", " · (", 1)
     elif c.op in ("moved", "renamed"):
         text += f" (from {_value(c.old)})"
     for label, items in (("", f.reasons), ("Note: ", f.notes)):
@@ -247,6 +253,8 @@ def _message(f: Finding, a: Document | None = None, b: Document | None = None) -
         text += f": {c.attr} {_value(c.old)} → {_value(c.new)}".replace("`", "") + _types(c, a, b)
     elif c.drift:
         text += ": no counterpart"
+    elif c.op in ("added", "removed"):
+        text += _types(c, a, b)
     elif c.op in ("moved", "renamed"):
         text += f" (from {c.old})"
     return text + "".join(f" — {n}" for n in f.notes)

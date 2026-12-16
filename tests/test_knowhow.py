@@ -99,6 +99,9 @@ def test_expect() -> None:
              {"id": "gone", "kind": "expect", "selector": "api:legacy", "exists": False},
              {"id": "missing", "kind": "expect", "selector": "api:nope", "reason": "needed"})
     assert violations(kh, b) == ["missing: expected api:nope to exist (needed)"]
+    via = _doc(T=Node(kind="s", name="T", children={"x": Node(kind="s", name="x")}),
+               use=Node(kind="s", name="use", attrs={"ref": "api:T"}))
+    assert violations(_kh({"id": "ref", "kind": "expect", "selector": "api:use/x"}), via) == []
 
 
 @pytest.mark.parametrize("bad", [

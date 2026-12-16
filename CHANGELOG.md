@@ -3,6 +3,35 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+**Upgrading:** re-extract stored baselines (new canonical forms).
+
+### Added
+
+- OpenAPI canonicalization (`standard`, `lenient`): `const: x` is
+  `enum: [x]`; a one-member `oneOf` / `anyOf` / `allOf` is its member;
+  `not: {type: [...]}` is the types it leaves.
+- Diff rule fields `merge` and `unions` (set by `standard` and `lenient`):
+  an `allOf` that changes shape is compared by what it merges to, and a
+  field that becomes a union holding what it was reports only the new
+  members.
+- `bench/openai.sh`: specprism on OpenAI's spec history, commit by commit.
+
+### Changed
+
+- An inline schema replaced by a ref, or the reverse, is compared by
+  content, like a re-pointed ref.
+- OpenAPI policy: union members are judged like enum values. Removing one
+  is breaking for data the API reads and safe for data it writes; adding
+  one is safe for data it reads and a warning for data it writes. `number` → `integer`
+  narrows (safe in output), `integer` → `number` widens (safe in input).
+
+### Fixed
+
+- `show`, `knowhow lint` and `expect` find selectors that pass through a
+  ref, like the reports do.
+
 ## 0.4.1 (2026-12-16)
 
 ### Fixed

@@ -39,7 +39,19 @@ added to the new target is ``added`` at ``<use site>/properties/<field>``.
 Such selectors pass through a ref; :meth:`.ir.Document.resolve` finds their
 nodes.  Refs inside the targets are compared the same way; a pair already
 being compared counts as the same, and one already being expanded is
-reported as a plain ref change (so recursive schemas terminate).
+reported as a plain ref change (so recursive schemas terminate).  A ref on
+one side only (an inline node replaced by a ref, or the reverse) is compared
+by content too: the ref side is read as its target, with its own attrs and
+children on top.
+
+Groups (see :mod:`.compare`): a node that becomes a ``unions`` group with
+one member equivalent to what it was is reported as the other members
+``added`` (``removed`` for the reverse); one ``unions`` group replaced by
+another is ``renamed``.  A ``merge`` group that changed
+shape is compared as the merged node (members through refs; properties
+moved between members are not changes); its changes are reported at the
+node (``<node>/properties/<name>``), which ``resolve`` also finds through
+``allOf`` members.
 
 Output order is deterministic: pre-order traversal, namespaces and unordered
 children sorted by name, ordered children in B's order then A-only names.
@@ -52,13 +64,17 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from .compare import DEFAULT, Compare, DiffConfig, DiffOptions
-from .ir import Document, Node, SourceRef, child_order
+from .ir import Document, Node, SourceRef, child_order, is_derived
 from .selector import Selector, SelectorError, parse
 
 Op = Literal["added", "removed", "modified", "moved", "renamed"]
 
 KIND_ATTR = "@kind"
 ORDERED_ATTR = "@ordered"
+# Extractors record a node's required children as ``required: true`` on the child, and names it
+# requires without defining them as a ``requires`` list (OpenAPI's ``required`` keyword), so a
+# merge moves the names it can place onto the children.
+REQUIRED, REQUIRES = "required", "requires"
 
 
 class Change(BaseModel):
@@ -112,6 +128,24 @@ class _Differ:
         self.targets = {} if targets is None else targets   # (ref in A, ref in B) -> same?
         self.expanding: set[tuple[str, str]] = set()          # pairs whose differences are being reported
 
+    def sub(self, out: list[Change]) -> _Differ:
+        """A differ that shares this one's documents and caches but writes to *out*."""
+        d = _Differ(self.opts, out, self.docs, self.targets)
+        d.expanding = self.expanding
+        return d
+
+    def equivalent(self, sel: Selector, a: Node, b: Node, sel_a: Selector | None = None,
+                   new_attrs: bool = False) -> list[Change] | None:
+        """The changes from *a* to *b* if they are only prose (or, with *new_attrs*, attrs that
+        only *b* has, on *b* itself), else None."""
+        out: list[Change] = []
+        self.sub(out).node(sel, a, b, sel_a)
+        s = str(sel)
+        ok = all(c.op == "modified" and (c.attr in self.opts.prose or new_attrs and c.selector == s
+                                         and c.old is None and c.attr not in (KIND_ATTR, ORDERED_ATTR))
+                 for c in out)
+        return out if ok else None
+
     def same(self, sel: Selector, attr: str, x: Any, y: Any) -> bool:
         if (self.docs and isinstance(x, str) and isinstance(y, str) and x != y
                 and self.opts.compare_mode(sel, attr) is Compare.TARGET):
@@ -161,6 +195,19 @@ class _Differ:
 
     def node(self, sel: Selector, a: Node, b: Node, sel_a: Selector | None = None) -> None:
         """Diff *a* and *b*; *sel_a* is *a*'s selector when it differs (below a rename)."""
+        merge, unions = self.opts.groups(sel)
+        if unions and self.paired(sel, a, b, sel_a, unions):    # as written: a ref matches itself
+            return
+        if self.docs:
+            ia, ib = self.inline(sel, a, b, 0), self.inline(sel, b, a, 1)
+            if (ia is not a or ib is not b) and unions and self.paired(sel, ia, ib, sel_a, unions):
+                return                                          # a ref to a union
+            a, b = ia, ib
+        if merge and self.docs and self.merged_diff(sel, a, b, sel_a, merge):
+            return
+        self.plain(sel, a, b, sel_a)
+
+    def plain(self, sel: Selector, a: Node, b: Node, sel_a: Selector | None = None) -> None:
         s = str(sel)
 
         def modified(attr: str, old: Any, new: Any) -> None:
@@ -193,6 +240,11 @@ class _Differ:
 
         settings = self.opts.renames(sel) if self.opts.any_renames else None
         renamed = self._renames(sel, a, b)              # new name -> old name
+        if sel is not None and (unions := self.opts.groups(sel)[1]):
+            gone = [n for n in a.children if n in unions and n not in b.children]
+            new = [n for n in b.children if n in unions and n not in a.children]
+            if len(gone) == len(new) == 1:              # oneOf <-> anyOf: the same members
+                renamed[new[0]] = gone[0]
         renamed_old = set(renamed.values())
         moved = _moved(a, b) if (a.ordered and b.ordered) else {}
 
@@ -226,6 +278,147 @@ class _Differ:
                                            old=old_i, new=new_i,
                                            source_a=ca.source, source_b=cb.source))
                 self.node(csel, ca, cb, None if sel_a == sel else _sel(sel_a, name))
+
+    # -- refs on one side, unions, merged groups ------------------------------
+
+    def inline(self, sel: Selector, node: Node, other: Node, side: int) -> Node:
+        """*node* read through a ``target`` attr that *other* lacks: its target, with *node*'s own
+        attrs and children on top.  Unchanged if there is none (or it cannot be followed)."""
+        seen: set[str] = set()
+        while (key := next((k for k, v in node.attrs.items() if isinstance(v, str) and k not in other.attrs
+                            and v not in seen and self.opts.compare_mode(sel, k) is Compare.TARGET), None)):
+            seen.add(node.attrs[key])  # type: ignore[arg-type]
+            if (target := self.follow(node, key, side)) is None:
+                break
+            node = target
+        return node
+
+    def follow(self, node: Node, key: str, side: int) -> Node | None:
+        """*node* read through its ``target`` attr *key*, or None if the target is missing."""
+        try:
+            target = self.docs[side].get(node.attrs[key])  # type: ignore[index, arg-type]
+        except SelectorError:
+            return None
+        if target is None:
+            return None
+        return node.model_copy(update={
+            "attrs": {**target.attrs, **{k: v for k, v in node.attrs.items() if k != key}},
+            "children": {**target.children, **node.children}, "ordered": target.ordered})
+
+    def paired(self, sel: Selector, a: Node, b: Node, sel_a: Selector | None,
+               unions: frozenset[str]) -> bool:
+        """A node that became a union holding an equivalent member (or the reverse): report the
+        other members as added (removed).  False if that is not the case."""
+        for key in sorted(unions):
+            for grown, (x, y) in ((True, (a, b)), (False, (b, a))):
+                if key not in y.children or unions & x.children.keys():
+                    continue
+                group = y.children[key]
+                for name in child_order(group):
+                    if (alone := _unwrap(y, key, name)) is None:
+                        continue
+                    found = (self.equivalent(sel, a, alone, sel_a, new_attrs=True) if grown
+                             else self.equivalent(sel, alone, b, sel_a))
+                    if found is None:
+                        continue
+                    self.out.extend(found)
+                    for other in child_order(group):
+                        if other == name:
+                            continue
+                        m = group.children[other]
+                        self.out.append(
+                            Change(op="added", selector=str(sel.child(key).child(other)), kind=m.kind,
+                                   source_b=m.source) if grown else
+                            Change(op="removed", selector=str((sel_a or sel).child(key).child(other)),
+                                   kind=m.kind, source_a=m.source))
+                    return True
+        return False
+
+    def merged_diff(self, sel: Selector, a: Node, b: Node, sel_a: Selector | None,
+                    merge: frozenset[str]) -> bool:
+        """If a merge group changed shape, diff the merged nodes; False if it did not (or the
+        members clash)."""
+        def changed(key: str) -> bool:
+            ga, gb = a.children.get(key), b.children.get(key)
+            if ga is None or gb is None:
+                return ga is not gb
+            out: list[Change] = []
+            self.sub(out).plain(sel.child(key), ga, gb, (sel_a or sel).child(key))
+            return bool(out)
+
+        if not any(map(changed, sorted(merge))):
+            return False
+        ma, mb = self.merged(sel, a, merge, 0, set()), self.merged(sel, b, merge, 1, set())
+        if ma is None or mb is None:
+            return False
+        self.node(sel, ma, mb, sel_a)
+        return True
+
+    def merged(self, sel: Selector, node: Node, merge: frozenset[str], side: int,
+               seen: set[str]) -> Node | None:
+        """*node* with the members of its merge groups merged in; None if they clash."""
+        keys = [k for k in sorted(merge) if k in node.children]
+        if not keys:
+            return node
+        attrs = dict(node.attrs)
+        children = {k: v for k, v in node.children.items() if k not in merge}
+        for key in keys:
+            group = node.children[key]
+            for name in child_order(group):
+                member = self.inline(sel, group.children[name], Node(kind="", name="_"), side)
+                if (ref := group.children[name].attrs.get("ref")) in seen:
+                    return None                                  # a cycle through members
+                member = self.merged(sel, member, merge, side, seen | {ref} if isinstance(ref, str) else seen)
+                if member is None:
+                    return None
+                for k, v in member.attrs.items():
+                    if k in self.opts.prose or is_derived(k) or self.opts.compare_mode(sel, k) is Compare.TARGET:
+                        continue
+                    if k == REQUIRES and isinstance(v, list):
+                        attrs[k] = sorted({*_strings(attrs.get(k)), *_strings(v)})
+                    elif k not in attrs:
+                        attrs[k] = v
+                    elif not self.opts.same(sel, k, attrs[k], v):
+                        return None
+                for cname, child in member.children.items():
+                    if cname not in children:
+                        children[cname] = child
+                    elif (both := self.combine(sel.child(cname), children[cname], child, group)) is None:
+                        return None
+                    else:
+                        children[cname] = both
+        for name in _strings(attrs.pop(REQUIRES, None)):        # required here, defined in a member
+            group = next((g for g in children.values() if not g.attrs and name in g.children), None)
+            if group is None:
+                attrs[REQUIRES] = [*_strings(attrs.get(REQUIRES)), name]
+                continue
+            child = group.children[name]
+            children[group.name] = group.model_copy(update={"children": {
+                **group.children, name: child.model_copy(update={"attrs": {**child.attrs, REQUIRED: True}})}})
+        return node.model_copy(update={"attrs": attrs, "children": children})
+
+    def combine(self, sel: Selector, x: Node, y: Node, group: Node) -> Node | None:
+        """Two children of the same name from merged members: groups (no attrs) are merged by
+        name; other nodes that are not equivalent both apply, so they are kept side by side in a
+        *group* of the same name (ordered by content, so the same pair compares equal on both
+        sides).  None if two groups clash."""
+        if not (x.attrs or y.attrs) and x.kind == y.kind and x.children and y.children:
+            children = dict(x.children)
+            for name, child in y.children.items():
+                if name not in children:
+                    children[name] = child
+                elif (both := self.combine(sel.child(name), children[name], child, group)) is None:
+                    return None
+                else:
+                    children[name] = both
+            return x.model_copy(update={"children": children})
+        if self.equivalent(sel, x, y) is not None:
+            return x
+        nested = x.children[group.name].children.values() if _is_nest(x, group) else [x]
+        parts = sorted([*nested, y], key=lambda n: n.model_dump_json(exclude={"source"}))
+        return Node(kind=x.kind, name=x.name, children={group.name: group.model_copy(update={
+            "attrs": {}, "ordered": False,
+            "children": {f"[{i}]": n.model_copy(update={"name": f"[{i}]"}) for i, n in enumerate(parts)}})})
 
     # -- rename detection ---------------------------------------------------
 
@@ -270,8 +463,16 @@ class _Differ:
         names (with equal kinds) that two nodes have in common, in [0, 1].
 
         Ignored and prose attrs do not count.  Two nodes with nothing to compare
-        score 0: without evidence we do not claim a rename.
+        score 0: without evidence we do not claim a rename.  Refs that differ are
+        read through, so two refs to look-alike targets look alike.
         """
+        if self.docs:
+            for k in sorted(a.attrs.keys() & b.attrs.keys()):
+                if (a.attrs[k] != b.attrs[k] and isinstance(a.attrs[k], str) and isinstance(b.attrs[k], str)
+                        and self.opts.compare_mode(sel, k) is Compare.TARGET):
+                    ta, tb = self.follow(a, k, 0), self.follow(b, k, 1)
+                    if ta is not None and tb is not None:
+                        a, b = ta, tb
         keys = [k for k in a.attrs.keys() | b.attrs.keys()
                 if k not in self.opts.prose and self.opts.compare_mode(sel, k) is not Compare.IGNORE]
         same_attrs = sum(
@@ -285,6 +486,24 @@ class _Differ:
         )
         total = len(keys) + len(child_names)
         return (same_attrs + same_children) / total if total else 0.0
+
+
+def _is_nest(node: Node, group: Node) -> bool:
+    return not node.attrs and node.children.keys() == {group.name}
+
+
+def _strings(v: Any) -> list[str]:
+    return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+
+
+def _unwrap(node: Node, key: str, name: str) -> Node | None:
+    """*node* with group *key* replaced by its member *name* merged in; None if they clash."""
+    member = node.children[key].children[name]
+    rest = {k: v for k, v in node.children.items() if k != key}
+    if rest.keys() & member.children.keys():
+        return None
+    return node.model_copy(update={"attrs": {**member.attrs, **node.attrs},
+                                   "children": {**rest, **member.children}})
 
 
 def _moved(a: Node, b: Node) -> dict[str, tuple[int, int]]:

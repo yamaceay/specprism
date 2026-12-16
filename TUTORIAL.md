@@ -162,6 +162,9 @@ Configurable clean-up, as a profile plus scoped rules (last match wins):
 |-----------------|:------:|:------------------:|:-------:|
 | `fold_nulls`    |        | ✓                  | ✓       |
 | `sort_enums`    |        | ✓                  | ✓       |
+| `const_as_enum` |        | ✓                  | ✓       |
+| `unwrap_unions` |        | ✓                  | ✓       |
+| `invert_not`    |        | ✓                  | ✓       |
 | `flatten_allof` |        |                    | ✓       |
 | `expand_refs`   |        |                    |         |
 
@@ -182,6 +185,11 @@ project with one OpenAPI source in namespace `api`).
 
 `fold_nulls` turns 3.0 `nullable: true`, 3.1 `type: [X, "null"]` and a
 `{type: "null"}` member of `anyOf` / `oneOf` into `nullable: true`.
+The next three replace a schema by its plainer equal: `const_as_enum` writes
+`const: x` as `enum: [x]`, `unwrap_unions` turns a `oneOf` / `anyOf` /
+`allOf` with one member into that member, and `invert_not` turns
+`not: {type: [array, string]}` into the types it leaves
+(`[boolean, null, number, object]`).
 
 ## 6. The pyrules extractor (Python)
 
@@ -280,7 +288,21 @@ another schema is only a change if the two schemas differ in more than
 to an identical copy of its schema is not reported. When the schemas do
 differ, their differences are reported where the ref is used (a field added
 to the new schema is `added` at `…/properties/<ref holder>/properties/<field>`),
-and judged by that place's direction. `strict` compares the names. No profile
+and judged by that place's direction. An inline schema replaced by a ref, or
+the reverse, is compared by content the same way. `strict` compares the names.
+
+Two rule fields say what child groups mean. `merge: [allOf]` (members that all
+apply): when an `allOf` changes shape, the node is compared as if its members,
+through refs, were merged into it, so properties moved into a shared base
+schema are not changes. `unions: [oneOf, anyOf]` (members that are
+alternatives): a field that becomes a union holding what it was is reported
+as the new members `added` (judged like new `enum` values: a warning in a
+response, where readers may meet a shape they don't know; safe in a request),
+and a `oneOf` that becomes an `anyOf` is the group `renamed` (looser), with
+its members compared. `standard` and
+`lenient` set both; `strict` neither.
+
+No profile
 detects renames under `code:` on its own; the `specprism init` template adds
 a rule for it (refactors rename code often), which you can keep or delete.
 `--ignore-attr doc` and `--detect-renames` on the command line add the

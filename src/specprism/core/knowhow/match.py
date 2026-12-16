@@ -105,7 +105,7 @@ def violations(knowhow: Knowhow, b: Document) -> list[str]:
     """Messages for ``expect`` entries that do not hold in *b*."""
     out = []
     for e in knowhow.entries:
-        if not isinstance(e, Expect) or (b.get(e.selector) is not None) == e.exists:
+        if not isinstance(e, Expect) or (b.resolve(e.selector) is not None) == e.exists:
             continue
         reason = f" ({e.reason.strip()})" if e.reason else ""
         out.append(f"{e.id}: expected {e.selector} {'to exist' if e.exists else 'not to exist'}{reason}")

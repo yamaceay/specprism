@@ -70,6 +70,7 @@ OBJ2 = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": 
 OBJ2_REQ = {**OBJ2, "required": ["b"]}
 REF = {"$ref": "#/components/schemas/S"}
 REF_T = {"$ref": "#/components/schemas/T"}
+REF_BASE = {"$ref": "#/components/schemas/Base"}
 REQ = "api:endpoints/POST ~1x/request/content/application~1json/schema"
 RESP = "api:endpoints/POST ~1x/responses/200/content/application~1json/schema"
 HOOK_REQ = "api:webhooks/POST paid/request/content/application~1json/schema"
@@ -186,10 +187,69 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
      _api(schemas={"none": {"type": "object"}, "k": OBJ2}, response={"type": "object", "properties": {"k": {
          "$ref": "#/components/schemas/k"}}}),
      {f"added {RESP}/properties/k/properties": "info", "added api:schemas/k": "info"}),
-    (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"S": OBJ}, response=OBJ),
-     {f"modified {RESP} ref": "breaking", f"added {RESP}/properties": "info",
-      f"modified {RESP} type": "breaking"}),
+    # ... and so is replacing a ref by an identical inline schema, or the reverse
+    (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"S": OBJ}, response=OBJ), {}),
+    (_api(schemas={"S": OBJ2_REQ}, body=OBJ), _api(schemas={"S": OBJ2_REQ}, body=REF),
+     {f"added {REQ}/properties/b": "breaking"}),
     (_api(), _spec(), {"removed api:endpoints": "breaking"}),
+    # a schema that becomes a union holding what it was: the new members are what changed, judged
+    # like enum values (a warning in a response, safe in a request)
+    (_api(schemas={"S": OBJ, "T": OBJ2}, response=REF),
+     _api(schemas={"S": OBJ, "T": OBJ2}, response={"oneOf": [REF, REF_T]}),
+     {f"added {RESP}/oneOf/T": "warning"}),
+    (_api(schemas={"S": OBJ, "T": OBJ2}, response=REF),               # ... while S itself changes
+     _api(schemas={"S": OBJ_REQ, "T": OBJ2}, response={"anyOf": [REF, REF_T]}),
+     {f"added {RESP}/anyOf/T": "warning", "modified api:schemas/S/properties/a required": "info"}),
+    (_api(schemas={"S": OBJ2}, body=OBJ2),                            # a discriminator comes along
+     _api(schemas={"S": OBJ2}, body={"oneOf": [REF, _s()], "discriminator": {"propertyName": "a"}}),
+     {f"added {REQ}/oneOf/string": "info", f"modified {REQ} discriminator.propertyName": "warning"}),
+    (_api(schemas={"S": OBJ, "T": OBJ2}, body=REF),
+     _api(schemas={"S": OBJ, "T": OBJ2}, body={"oneOf": [REF, REF_T]}),
+     {f"added {REQ}/oneOf/T": "info"}),
+    (_api(schemas={"U": {"oneOf": [OBJ2, _s()]}}, response=OBJ2),
+     _api(schemas={"U": {"oneOf": [OBJ2, _s()]}}, response={"$ref": "#/components/schemas/U"}),
+     {f"added {RESP}/oneOf/string": "warning"}),                   # now a ref to a union
+    (_api(schemas={"S": OBJ}, body=OBJ), _api(schemas={"S": OBJ}, body={"anyOf": [_s(), REF]}),
+     {f"added {REQ}/anyOf/string": "info"}),                       # inline object, now a ref member
+    (_api(body={"anyOf": [_s(), OBJ]}), _api(body=OBJ), {f"removed {REQ}/anyOf/string": "breaking"}),
+    (_api(response={"anyOf": [_s(), OBJ]}), _api(response=OBJ), {f"removed {RESP}/anyOf/string": "info"}),
+    (_api(response={"anyOf": [_s(), OBJ]}), _api(response={"anyOf": [_s(), OBJ, {"type": "integer"}]}),
+     {f"added {RESP}/anyOf/integer": "warning"}),
+    (_api(schemas={"S": {"oneOf": [_s(), OBJ]}}), _api(schemas={"S": {"oneOf": [_s()]}}),
+     {"removed api:schemas/S/oneOf/object": "breaking"}),           # used nowhere: either way
+    # an inline enum replaced by a ref to an enum with one more value: judged as the value added
+    (_api(body={"type": "object", "properties": {"f": _s(enum=["a", "b"])}}),
+     _api(schemas={"F": _s(enum=["a", "b", "c"])},
+          body={"type": "object", "properties": {"f": {"$ref": "#/components/schemas/F"}}}),
+     {f"modified {REQ}/properties/f enum": "info", "added api:schemas": "info"}),
+    # allOf compared by what it merges to: properties moved into a shared base are no change
+    (_api(body={"allOf": [{"type": "object", "properties": {"a": _s(), "b": _s()}, "required": ["a"]},
+                          {"properties": {"c": _s()}}]}),
+     _api(schemas={"Base": OBJ_REQ},
+          body={"allOf": [REF_BASE, {"type": "object", "properties": {"b": _s(), "c": _s()}}]}),
+     {"added api:schemas": "info"}),
+    (_api(schemas={"Base": OBJ}, body={"allOf": [REF_BASE, {"properties": {"c": _s()}}]}),
+     _api(schemas={"Base": OBJ}, body={"allOf": [REF_BASE, {"properties": {"c": _s(), "d": _s()}},
+                                                 {"required": ["d"]}]}),
+     {f"added {REQ}/properties/d": "breaking"}),                 # required by another member
+    # oneOf <-> anyOf: the group is renamed and its members compared
+    (_api(body={"oneOf": [_s(), OBJ]}), _api(body={"anyOf": [_s(), OBJ, {"type": "integer"}]}),
+     {f"renamed {REQ}/anyOf": "info", f"added {REQ}/anyOf/integer": "info"}),
+    (_api(body={"anyOf": [_s(), OBJ]}), _api(body={"oneOf": [_s(), OBJ]}), {f"renamed {REQ}/oneOf": "breaking"}),
+    (_api(response={"anyOf": [_s(), OBJ]}), _api(response={"oneOf": [_s(), OBJ]}),
+     {f"renamed {RESP}/oneOf": "info"}),
+    # a union member swapped for a look-alike with more members: renamed, the new members inside
+    (_api(schemas={"In": {"oneOf": [_s(), OBJ]}}, body={"oneOf": [{"$ref": "#/components/schemas/In"}, OBJ2]}),
+     _api(schemas={"In": {"oneOf": [_s(), OBJ]}, "In2": {"oneOf": [_s(), OBJ, {"type": "integer"}]}},
+          body={"oneOf": [{"$ref": "#/components/schemas/In2"}, OBJ2]}),
+     {f"renamed {REQ}/oneOf/In2": "info", f"added {REQ}/oneOf/In2/oneOf/integer": "info",
+      "added api:schemas/In2": "info"}),
+    # number and integer: integer is the narrower
+    (_api(response={"type": "number"}), _api(response={"type": "integer"}), {f"modified {RESP} type": "info"}),
+    (_api(body={"type": "number"}), _api(body={"type": "integer"}), {f"modified {REQ} type": "breaking"}),
+    (_api(body={"type": "integer"}), _api(body={"type": "number"}), {f"modified {REQ} type": "info"}),
+    (_api(response={"type": "integer"}), _api(response={"type": "number"}),
+     {f"modified {RESP} type": "breaking"}),
     # a union member whose made-up name (title) changed is judged by what changed inside it
     (_api(body={"anyOf": [_s(), {**OBJ, "title": "p"}]}), _api(body={"anyOf": [_s(), {**OBJ2, "title": "q"}]}),
      {f"renamed {REQ}/anyOf/q": "info", f"modified {REQ}/anyOf/q title": "info",
@@ -512,7 +572,7 @@ def test_reports_spell_the_type_when_a_field_becomes_a_union() -> None:
     a = _api(schemas={"T": OBJ}, response={"type": "string"})
     b = _api(schemas={"T": OBJ}, response={"anyOf": [{"type": "string"}, REF_T]})
     md = render("md", judge(diff(a, b), a, b), a, b)
-    assert "type: `string` → `null` (type: string → T | string)" in md
+    assert "anyOf/T` · (type: string → T | string)" in md
     assert "(type: string → T | string)" in render("sarif", judge(diff(a, b), a, b), a, b)
     c = _api(response={"type": "integer"})
     assert "(type:" not in render("md", judge(diff(a, c), a, c), a, c)        # plain type change

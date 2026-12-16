@@ -51,11 +51,17 @@ every profile; a rule naming them in ``attrs`` reports them again.
 Profiles
 --------
 ``strict``    exact everywhere, no rename detection.
-``standard``  numeric everywhere, ``ref`` by ``target``, no rename detection.
-              (default)
+``standard``  numeric everywhere, ``ref`` by ``target``; rename detection only
+              among the members of ``oneOf`` / ``anyOf`` / ``allOf`` (threshold
+              0.8, ``ignore_identical``).  (default)
 ``lenient``   ``set`` everywhere (so scalars are numeric, lists unordered);
               ``ref`` by ``target``; ``doc`` ignored; rename detection on
-              (threshold 0.8).
+              (threshold 0.8; union members as in ``standard``).
+
+Rename settings: ``enabled``, ``threshold`` (minimum similarity, see
+:meth:`~.diff._Differ.similarity`) and ``ignore_identical``: a pair that
+differs at most in prose attrs is not reported at all, for children whose
+names carry no meaning of their own (the extractor made them up).
 """
 
 from __future__ import annotations
@@ -129,6 +135,7 @@ class RenameSettings(BaseModel):
 
     enabled: bool = True
     threshold: float = Field(0.8, ge=0.0, le=1.0)
+    ignore_identical: bool = False     # a pair that differs at most in prose is not reported
 
 
 class DiffRule(BaseModel):
@@ -153,14 +160,18 @@ ProfileName = Literal["strict", "standard", "lenient"]
 
 _OFF = RenameSettings(enabled=False)
 _TARGETS = DiffRule(match="**", attrs=["ref"], compare=Compare.TARGET)
+# Union members are keyed by a name the extractor makes up (ref target, title): pair a removed and
+# an added look-alike, and say nothing when only that name changed.
+_MEMBERS = [DiffRule(match=f"*:**/{k}", renames=RenameSettings(threshold=0.8, ignore_identical=True))
+            for k in ("oneOf", "anyOf", "allOf")]
 
 PROFILES: dict[str, tuple[Compare, RenameSettings, list[DiffRule]]] = {
     "strict": (Compare.EXACT, _OFF, []),
-    "standard": (Compare.NUMERIC, _OFF, [_TARGETS]),
+    "standard": (Compare.NUMERIC, _OFF, [_TARGETS, *_MEMBERS]),
     "lenient": (
         Compare.SET,           # lists as sets; scalars fall back to numeric
         RenameSettings(enabled=True, threshold=0.8),
-        [_TARGETS, DiffRule(match="**", attrs=["doc"], compare=Compare.IGNORE)],
+        [_TARGETS, *_MEMBERS, DiffRule(match="**", attrs=["doc"], compare=Compare.IGNORE)],
     ),
 }
 

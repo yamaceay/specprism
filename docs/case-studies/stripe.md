@@ -19,33 +19,32 @@ to December 2026, with default settings and no know-how.
 
 | versions | breaking | warning | info | breaking in 0.3.0 |
 |---|---:|---:|---:|---:|
-| 2026-02-25.clover → **2026-03-25.dahlia** | 13 | 18 | 345 | 34 |
-| 2026-03-25 → 2026-04-22 | 3 | 23 | 277 | 12 |
+| 2026-02-25.clover → **2026-03-25.dahlia** | 13 | 23 | 340 | 34 |
+| 2026-03-25 → 2026-04-22 | 2 | 42 | 257 | 12 |
 | 2026-04-22 → 2026-05-27 | 7 | 13 | 331 | 13 |
 | 2026-05-27 → 2026-06-24 | 6 | 8 | 156 | 7 |
-| 2026-06-24 → 2026-07-29 | 4 | 18 | 240 | 13 |
-| 2026-07-29 → 2026-08-26 | 1 | 10 | 255 | 7 |
-| 2026-08-26.dahlia → **2026-09-30.endive** | 71 | 129 | 886 | 66 |
-| 2026-09-30 → 2026-10-28 | 0 | 72 | 979 | 9 |
-| 2026-10-28 → 2026-11-18 | 0 | 7 | 319 | 11 |
-| 2026-11-18 → 2026-12-16 | 8 | 2,380 | 774 | 11 |
+| 2026-06-24 → 2026-07-29 | 3 | 20 | 238 | 13 |
+| 2026-07-29 → 2026-08-26 | 1 | 13 | 252 | 7 |
+| 2026-08-26.dahlia → **2026-09-30.endive** | 69 | 136 | 879 | 66 |
+| 2026-09-30 → 2026-10-28 | 0 | 83 | 968 | 9 |
+| 2026-10-28 → 2026-11-18 | 0 | 29 | 297 | 11 |
+| 2026-11-18 → 2026-12-16 | 0 | 2,406 | 748 | 11 |
 
 Each check takes about 3 seconds and under 300 MB. In the eight monthly
-versions, breaking findings dropped from 83 in 0.3.0 to 29, and **all 29 are
-real breaking changes**:
+versions, breaking findings dropped from 83 in 0.3.0 to 19, and **all 19 are
+fields removed**, e.g. `card.iin` and most request parameters of
+`POST /v1/terminal/refunds`.
 
-- 19 fields removed, e.g. `card.iin` and most request parameters of
-  `POST /v1/terminal/refunds`;
-- 9 terminal reader responses that may now return a deleted reader
-  (`terminal.reader` → `deleted_terminal.reader | terminal.reader`);
-- 1 field that became a union (`string` → `string | tax_rate`).
-
-The 54 that disappeared were false alarms or rated too high. Stripe often moves a field to
-an identical copy of its schema, renames the `title` of a union member, or
+Most of the 64 that disappeared were false alarms. Stripe often moves a field
+to an identical copy of its schema, renames the `title` of a union member, or
 writes out a default (`additionalProperties: true`). specprism now compares a
 re-pointed ref by what the two schemas contain (and reports their differences
 where the ref is used), pairs renamed union members by content, and drops
-stated defaults.
+stated defaults. Ten more are now warnings: responses that gained a union
+member, such as 9 terminal reader responses that may now return a deleted
+reader (`terminal.reader` → `deleted_terminal.reader | terminal.reader`). A
+new member in a response is judged like a new enum value there (see
+[OpenAI](openai.md#reading-a-commit) for the rule that makes it fail).
 
 ## The `endive` release
 
@@ -64,7 +63,7 @@ method types clients may send. From the report:
   - … and 4 more
 - ❌ **removed** `api:endpoints/POST ~1v1~1financial_connections~1sessions/request/…/properties/filters/properties/countries`
 - ❌ **modified** `api:endpoints/POST ~1v1~1subscriptions~1{subscription_exposed_id}/request/…/properties/billing_cycle_anchor` · type: `string` → `object`
-- ❌ **removed** ×28 `…/properties/igic`
+- ❌ **removed** ×29 `…/properties/igic`
 - ❌ **removed** ×4 `…/properties/configurations`
 - ❌ **modified** `api:schemas/insights_resources_payment_evaluation_signal_v2/properties/score` · required: `true` → `null`
 ```
@@ -82,24 +81,22 @@ rules:
 ## A big month: 2026-12-16
 
 In December Stripe wrote explicit limits onto existing parameters: `limit`
-1..100, `month` 1..12, minimums on amounts and quantities. That is 2,380 warnings, because a limit
-that appears where there was none may or may not be new on the server. A
-limit that was already stated and is narrowed counts as breaking. The
-Markdown report groups repeated findings, so the 8 breaking findings stay
-on top:
+1..100, `month` 1..12, minimums on amounts and quantities. That is about
+2,400 warnings, because a limit that appears where there was none may or may
+not be new on the server. A limit that was already stated and is narrowed
+counts as breaking. The Markdown report groups repeated findings, so the
+month reads in a few lines:
 
 ```markdown
-❌ **specprism: 8 unexplained breaking changes**
-
-**breaking**
-
-- ❌ **modified** ×8 `…/responses/200/content/application~1json/schema` · ref: `api:schemas/terminal.reader` → `null` (type: terminal.reader → deleted_terminal.reader | terminal.reader)
+✅ **specprism: no unexplained blocking changes**
 
 **warning**
 
 - ❌ **modified** ×759 · minimum: `null` → `1`
 - ❌ **modified** ×97 · maximum: `null` → `100`
 - ❌ **modified** ×225 `…/additionalProperties` · maxLength: `null` → `500`
+  …
+- ❌ **added** ×8 `…/responses/200/content/application~1json/schema/anyOf/deleted_terminal.reader` · (type: terminal.reader → deleted_terminal.reader | terminal.reader)
 ```
 
 ## Reproduce

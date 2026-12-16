@@ -42,6 +42,9 @@ while the version is 0.x, minor versions may change formats.
   three or fewer are listed as before; `changes`, `json` and `sarif` keep one
   record per change. Stripe's 2026-12-16 version report shrinks from 3,188 to
   881 lines.
+- Markdown and SARIF reports add the effective type of both sides when `type`
+  or `ref` appears or disappears, so a field that becomes a union reads
+  `type: string → null (type: string → string | tax_rate)`.
 
 ## 0.3.0 (2026-12-15)
 

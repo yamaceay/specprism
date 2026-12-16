@@ -20,6 +20,12 @@ Formats
 Drift findings are labelled ``drift`` (SARIF rule ``drift``); an added or
 removed one is a node without a counterpart on the other side.
 
+When ``type`` or ``ref`` appears or disappears (a field becomes a union or a
+ref, or stops being one), ``md`` and ``sarif`` add the effective type of both
+sides, spelled as drift spells it (:mod:`.typemap`):
+``ref: api:schemas/terminal.reader → null (type: terminal.reader →
+deleted_terminal.reader | terminal.reader)``.
+
 Suppressed findings are left out unless ``show_suppressed`` is set.
 """
 
@@ -35,6 +41,7 @@ from .ir import Document, SourceRef
 from .policy import SEVERITIES, Finding, Verdict
 from .selector import parse
 from .serialize import dump, dump_obj
+from .typemap import TypeMap
 
 Format = Literal["text", "changes", "json", "md", "sarif"]
 
@@ -59,9 +66,9 @@ def render(fmt: Format, verdict: Verdict, a: Document, b: Document, *,
                                "findings": [finding_obj(f) for f in shown]},
                               indent=2, ensure_ascii=False, default=str) + "\n"
         case "md":
-            return markdown(verdict, shown)
+            return markdown(verdict, shown, a, b)
         case "sarif":
-            return json.dumps(sarif(verdict, b, shown), indent=2, ensure_ascii=False) + "\n"
+            return json.dumps(sarif(verdict, b, shown, a), indent=2, ensure_ascii=False) + "\n"
     raise ValueError(f"unknown format {fmt!r}")
 
 
@@ -96,11 +103,24 @@ def _label(c: Change) -> str:
     return c.op if c.drift is None else "drift"
 
 
-def _line(f: Finding, where: str | None = None) -> str:
+_SPELL = TypeMap(profile="strict")
+
+
+def _types(c: Change, a: Document | None, b: Document | None) -> str:
+    """`` (type: X → Y)`` when *c* makes a node a union or a ref or stops it being one, else ``""``."""
+    if c.op != "modified" or c.attr not in ("type", "ref") or (c.old is not None and c.new is not None):
+        return ""
+    na, nb = (doc.get(c.selector) if doc else None for doc in (a, b))
+    old, new = (str(_SPELL.spelling(n)) if n is not None else "" for n in (na, nb))
+    return f" (type: {old or '?'} → {new or '?'})" if old != new else ""
+
+
+def _line(f: Finding, where: str | None = None, a: Document | None = None,
+          b: Document | None = None) -> str:
     c = f.change
     text = f"- {ICONS[f.status]} **{_label(c)}** {where or f'`{c.selector}`'}"
     if c.op == "modified":
-        text += f" · {c.attr}: {_value(c.old)} → {_value(c.new)}"
+        text += f" · {c.attr}: {_value(c.old)} → {_value(c.new)}{_types(c, a, b)}"
     elif c.drift:
         text += " · no counterpart"
     elif c.op in ("moved", "renamed"):
@@ -134,7 +154,8 @@ def _common_tail(selectors: list[str]) -> str:
     return "…/" + str(type(first)(first.namespace, first.segments[-n:])).partition(":")[2]
 
 
-def _lines(findings: list[Finding]) -> list[str]:
+def _lines(findings: list[Finding], a: Document | None = None,
+           b: Document | None = None) -> list[str]:
     """One line per finding, but one per group of more than ``EXAMPLES`` repeated findings."""
     groups: dict[tuple[Any, ...], list[Finding]] = {}
     for f in findings:
@@ -142,16 +163,17 @@ def _lines(findings: list[Finding]) -> list[str]:
     out: list[str] = []
     for group in groups.values():
         if len(group) <= EXAMPLES:
-            out += map(_line, group)
+            out += [_line(f, None, a, b) for f in group]
             continue
         tail = _common_tail([f.change.selector for f in group])
-        head, _, notes = _line(group[0], f"×{len(group)}" + (f" `{tail}`" if tail else "")).partition("\n")
+        head, _, notes = _line(group[0], f"×{len(group)}" + (f" `{tail}`" if tail else ""), a, b).partition("\n")
         examples = "".join(f"\n  - `{f.change.selector}`" for f in group[:EXAMPLES])
         out.append(f"{head}{examples}\n  - … and {len(group) - EXAMPLES} more" + (f"\n{notes}" if notes else ""))
     return out
 
 
-def markdown(verdict: Verdict, shown: list[Finding]) -> str:
+def markdown(verdict: Verdict, shown: list[Finding], a: Document | None = None,
+             b: Document | None = None) -> str:
     failing = verdict.failing
     head = ("✅ **specprism: no unexplained blocking changes**" if verdict.ok else
             f"❌ **specprism: {len(failing)} unexplained {'/'.join(verdict.fail_on)} "
@@ -169,9 +191,9 @@ def markdown(verdict: Verdict, shown: list[Finding]) -> str:
             group = [f for f in shown if f.namespace == ns and f.severity == sev]
             if group and sev == "info":
                 out += ["", f"<details><summary><b>info</b> ({len(group)})</summary>", "",
-                        *_lines(group), "", "</details>"]
+                        *_lines(group, a, b), "", "</details>"]
             elif group:
-                out += ["", f"**{sev}**", "", *_lines(group)]
+                out += ["", f"**{sev}**", "", *_lines(group, a, b)]
     if not shown:
         out += ["", "_No changes._"]
     return "\n".join(out) + "\n"
@@ -218,11 +240,11 @@ def _location(b: Document, selector: str | None) -> dict[str, Any]:
     return out
 
 
-def _message(f: Finding) -> str:
+def _message(f: Finding, a: Document | None = None, b: Document | None = None) -> str:
     c = f.change
     text = f"{_label(c)} {c.selector}"
     if c.op == "modified":
-        text += f": {c.attr} {_value(c.old)} → {_value(c.new)}".replace("`", "")
+        text += f": {c.attr} {_value(c.old)} → {_value(c.new)}".replace("`", "") + _types(c, a, b)
     elif c.drift:
         text += ": no counterpart"
     elif c.op in ("moved", "renamed"):
@@ -230,12 +252,12 @@ def _message(f: Finding) -> str:
     return text + "".join(f" — {n}" for n in f.notes)
 
 
-def sarif(verdict: Verdict, b: Document, shown: list[Finding]) -> dict[str, Any]:
+def sarif(verdict: Verdict, b: Document, shown: list[Finding], a: Document | None = None) -> dict[str, Any]:
     results = []
     for f in shown:
         result: dict[str, Any] = {
             "ruleId": _label(f.change), "level": LEVELS[f.severity],
-            "message": {"text": _message(f)},
+            "message": {"text": _message(f, a, b)},
             "locations": [_location(b, f.change.selector)],
             "properties": {"severity": f.severity, "status": f.status, "knowhow": f.knowhow},
         }

@@ -16,7 +16,7 @@
 - ✅ **removed** `api:schemas/Payment/properties/status`
   > status renamed to state; same lifecycle values, no clash with HTTP status.
   <sub>know-how: status-renamed</sub>
-- ✅ **modified** `api:schemas/PaymentMethod` · type: `object` → `null`
+- ✅ **modified** `api:schemas/PaymentMethod` · type: `object` → `null` (type: object → BankTransfer | CardPayment | DigitalWallet)
   > Breaking. The merged-fields object allowed invalid requests (card_number and iban together) that failed only at runtime; oneOf enforces exactly one payment method at validation.
   > Note: v1 merged card and bank fields into one object; v2 is oneOf(CardPayment | BankTransfer | DigitalWallet). SDK: PaymentMethod.
   <sub>know-how: payment-method-oneof</sub>

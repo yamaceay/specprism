@@ -493,3 +493,13 @@ def test_markdown_groups_repeated_findings() -> None:
     a, b = api(3, False), api(3, True)                                             # no more than the examples
     md = render("md", judge(diff(a, b), a, b), a, b)
     assert "×" not in md and md.count("· maximum: `null` → `100`") == 3
+
+
+def test_reports_spell_the_type_when_a_field_becomes_a_union() -> None:
+    a = _api(schemas={"T": OBJ}, response={"type": "string"})
+    b = _api(schemas={"T": OBJ}, response={"anyOf": [{"type": "string"}, REF_T]})
+    md = render("md", judge(diff(a, b), a, b), a, b)
+    assert "type: `string` → `null` (type: string → T | string)" in md
+    assert "(type: string → T | string)" in render("sarif", judge(diff(a, b), a, b), a, b)
+    c = _api(response={"type": "integer"})
+    assert "(type:" not in render("md", judge(diff(a, c), a, c), a, c)        # plain type change

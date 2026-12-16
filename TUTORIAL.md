@@ -260,13 +260,19 @@ diff:
   rules:
     - match: "api:**"
       attrs: [doc]
-      compare: ignore        # exact | numeric | set | casefold | ignore
+      compare: ignore        # exact | numeric | set | casefold | target | ignore
     - match: "api:schemas/**"
       renames: {enabled: true, threshold: 0.8}
+  prose: [doc, title]        # describe, not define: see "target" below
 ```
 
 `strict` compares exactly (`1` ≠ `1.0`); `standard` compares numbers by value;
-`lenient` treats lists as sets, ignores `doc`, and detects renames. No profile
+`lenient` treats lists as sets, ignores `doc`, and detects renames.
+`standard` and `lenient` compare `ref` by **target**: a ref re-pointed to
+another schema is only a change if the two schemas differ in more than
+`prose` attrs (refs inside them are compared the same way), so moving a field
+to an identical copy of its schema is not reported. `strict` compares the
+names. No profile
 detects renames under `code:` on its own; the `specprism init` template adds
 a rule for it (refactors rename code often), which you can keep or delete.
 `--ignore-attr doc` and `--detect-renames` on the command line add the
@@ -427,7 +433,10 @@ the built-ins and the **last** matching rule wins; anything unmatched is
 The built-in OpenAPI policy (`src/specprism/policies/openapi.yaml`):
 
 - removed or renamed anything, changes of `type`, `format`, `ref`, `in`,
-  `style`, `security`, ... → **breaking**
+  `style`, `security`, ... → **breaking**; except a removed or renamed
+  component (`api:schemas/X`, ...) → **info**: it is only on the wire where
+  something refers to it, and each such use is reported where it is (a ref
+  now pointing to a different schema, or left dangling)
 - constraint changes (`enum`, `minimum`, `maxLength`, `nullable`,
   `deprecated`, ...) → **warning**
 - a new required property / parameter / header, or one made required →

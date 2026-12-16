@@ -342,3 +342,49 @@ def test_a_rule_naming_a_derived_attr_diffs_it_again() -> None:
 def test_kind_and_ordered_are_reserved_attr_names() -> None:
     with pytest.raises(ValueError, match="reserved"):
         Node(kind="t.item", name="x", attrs={"@kind": "y"})
+
+
+# ---------------------------------------------------------------------------
+# Refs compared by target
+# ---------------------------------------------------------------------------
+
+def _refs(use: str, **schemas: Node) -> Document:
+    """A document whose ``api:use`` refers to ``api:<use>``, plus *schemas*."""
+    return _doc(api=Node(kind="ns", name="api", children={
+        "use": Node(kind="prop", name="use", attrs={"ref": f"api:{use}"}),
+        **{k: v.model_copy(update={"name": k}) for k, v in schemas.items()},
+    }))
+
+
+def _obj(*fields: str, **attrs: object) -> Node:
+    return Node(kind="schema", name="x", attrs=attrs, children={
+        f: Node(kind="prop", name=f, attrs={"type": "string"}) for f in fields})
+
+
+def test_a_ref_re_pointed_to_an_identical_copy_is_not_a_change() -> None:
+    a = _refs("S", S=_obj("a", title="S", doc="old"))
+    b = _refs("T", S=_obj("a", title="S", doc="old"), T=_obj("a", title="T", doc="new"))
+    assert [(c.op, c.selector) for c in diff(a, b)] == [("added", "api:T")]
+    assert ("modified", "api:use", "ref") in {(c.op, c.selector, c.attr) for c in diff(a, b, STRICT)}
+    assert any(c.attr == "ref" for c in diff(a, b, DiffConfig(prose=["doc"])))      # title counts now
+
+
+def test_a_ref_re_pointed_to_a_different_schema_is_a_change() -> None:
+    a, b = _refs("S", S=_obj("a")), _refs("T", T=_obj("a", "b"))
+    assert ("modified", "api:use", "ref") in {(c.op, c.selector, c.attr) for c in diff(a, b)}
+    gone = _refs("T", S=_obj("a"))                                                  # dangling
+    assert ("modified", "api:use", "ref") in {(c.op, c.selector, c.attr) for c in diff(a, gone)}
+
+
+def test_refs_inside_targets_are_followed_and_cycles_end() -> None:
+    def tree(name: str, inner: str) -> dict[str, Node]:
+        node = _obj("a", title=name)
+        node.children["next"] = Node(kind="prop", name="next", attrs={"ref": f"api:{inner}"})
+        node.children["self"] = Node(kind="prop", name="self", attrs={"ref": f"api:{name}"})
+        return {name: node, inner: _obj("x", title=inner)}
+
+    a, b = _refs("S", **tree("S", "I")), _refs("T", **tree("T", "J"))
+    assert {c.op for c in diff(a, b)} == {"added", "removed"}                     # T, J / S, I
+    b2 = _refs("T", **tree("T", "J"))
+    b2.get("api:J").children["y"] = Node(kind="prop", name="y")
+    assert any(c.attr == "ref" for c in diff(a, b2))

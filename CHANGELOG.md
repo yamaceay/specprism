@@ -3,6 +3,18 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Changed
+
+- Diff: the `standard` and `lenient` profiles compare `ref` by its target (new
+  comparator `target`). A ref re-pointed to a schema that differs only in
+  prose (`doc`, `title`; set with `diff.prose`) is not a change; refs inside
+  are followed. `strict` still compares names.
+- OpenAPI policy: removing or renaming a component is **info**; its uses are
+  reported where they are. Together, on Stripe's eight monthly API versions
+  of 2026, breaking findings drop from 83 to 55.
+
 ## 0.3.0 (2026-12-15)
 
 **Upgrading:** the extracted tree changed (`info.*` attrs, `@used_in`), so

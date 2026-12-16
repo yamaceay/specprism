@@ -71,6 +71,17 @@ rules:
     when: {op: modified, attr: required, attr_old: {required: true}}
     severity: info
 
+  # A component is only on the wire where something refers to it, and every
+  # such use is diffed where it is: a ref that now points elsewhere (to a
+  # different schema), or is left dangling, is reported there.  Removing or
+  # renaming the component itself breaks nobody.
+  - match: "*:*/*"
+    when:
+      op: [removed, renamed]
+      kind: [openapi.schema, openapi.parameter, openapi.request, openapi.response,
+             openapi.header, openapi.securityScheme, openapi.example, openapi.link]
+    severity: info
+
   # Components: judged by the data that refers to them (@used_in, derived by
   # the extractor).  Used by both sides, or by neither: the rules above (breaking).
   - when: {kind: "openapi.*", op: added, context: {"@used_in": [output]}}

@@ -27,10 +27,12 @@ while the version is 0.x, minor versions may change formats.
   callbacks are judged by direction too.
 - OpenAPI: schema keywords that state their default (`additionalProperties:
   true`, `minLength: 0`, ...) are dropped.
+- OpenAPI: union members are paired by content, so a new `title` or ref
+  target is not a change.
 - Markdown reports group repeated findings. Markdown and SARIF reports show
   the type when a field becomes a union or a ref.
 
-On Stripe's monthly API versions of 2026, breaking findings drop from 83 to 50.
+On Stripe's monthly API versions of 2026, breaking findings drop from 83 to 31.
 
 ## 0.3.0 (2026-12-15)
 

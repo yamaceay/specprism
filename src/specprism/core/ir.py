@@ -128,6 +128,25 @@ class Document(BaseModel):
             node = node.children.get(seg)
         return node
 
+    def resolve(self, selector: str | Selector) -> Node | None:
+        """Like :meth:`get`, but through refs: where a segment is missing on a node with a ``ref``
+        attr, continue in the node it points to.  Changes found below a re-pointed ref are
+        reported at such selectors (see :mod:`.diff`)."""
+        from .selector import Selector, SelectorError, parse
+
+        sel = selector if isinstance(selector, Selector) else parse(selector)
+        node, seen = self.root.children.get(sel.namespace), set()
+        for seg in sel.segments:
+            while node is not None and seg not in node.children and isinstance(
+                    ref := node.attrs.get("ref"), str) and ref not in seen:
+                seen.add(ref)
+                try:
+                    node = self.get(ref)
+                except SelectorError:
+                    return None
+            node = node.children.get(seg) if node is not None else None
+        return node
+
     def walk(self) -> Iterator[tuple[Selector, Node]]:
         """Yield ``(selector, node)`` for every node below the root, pre-order,
         children in sorted order for unordered parents."""

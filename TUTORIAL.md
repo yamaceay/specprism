@@ -277,8 +277,10 @@ with its changes (`ignore_identical: true` in a rule's `renames`).
 `standard` and `lenient` compare `ref` by **target**: a ref re-pointed to
 another schema is only a change if the two schemas differ in more than
 `prose` attrs (refs inside them are compared the same way), so moving a field
-to an identical copy of its schema is not reported. `strict` compares the
-names. No profile
+to an identical copy of its schema is not reported. When the schemas do
+differ, their differences are reported where the ref is used (a field added
+to the new schema is `added` at `…/properties/<ref holder>/properties/<field>`),
+and judged by that place's direction. `strict` compares the names. No profile
 detects renames under `code:` on its own; the `specprism init` template adds
 a rule for it (refactors rename code often), which you can keep or delete.
 `--ignore-attr doc` and `--detect-renames` on the command line add the

@@ -176,7 +176,16 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
     (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"T": {**OBJ, "title": "T"}}, response=REF_T),
      {"added api:schemas/T": "info", "removed api:schemas/S": "info"}),
     (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"T": OBJ2}, response=REF_T),
-     {f"modified {RESP} ref": "breaking", "added api:schemas/T": "info", "removed api:schemas/S": "info"}),
+     {f"added {RESP}/properties/b": "info", "added api:schemas/T": "info", "removed api:schemas/S": "info"}),
+    (_api(schemas={"S": OBJ}, body=REF), _api(schemas={"T": OBJ2_REQ}, body=REF_T),
+     {f"added {REQ}/properties/b": "breaking", "added api:schemas/T": "info",
+      "removed api:schemas/S": "info"}),                                 # read through the ref: required
+    # Stripe 2026-10-28: a response field re-pointed from an empty object to one with two optional fields
+    (_api(schemas={"none": {"type": "object"}}, response={"type": "object", "properties": {"k": {
+        "$ref": "#/components/schemas/none"}}}),
+     _api(schemas={"none": {"type": "object"}, "k": OBJ2}, response={"type": "object", "properties": {"k": {
+         "$ref": "#/components/schemas/k"}}}),
+     {f"added {RESP}/properties/k/properties": "info", "added api:schemas/k": "info"}),
     (_api(schemas={"S": OBJ}, response=REF), _api(schemas={"S": OBJ}, response=OBJ),
      {f"modified {RESP} ref": "breaking", f"added {RESP}/properties": "info",
       f"modified {RESP} type": "breaking"}),

@@ -3,6 +3,15 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- A ref re-pointed to a schema that differs was one breaking `ref` change;
+  the differences between the two schemas are now reported where the ref is
+  used, and judged by that place's direction. Policies read such nodes
+  through the ref (`Document.resolve`).
+
 ## 0.4.0 (2026-12-16)
 
 **Upgrading:** re-extract stored baselines. Some OpenAPI severities changed.

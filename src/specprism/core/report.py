@@ -110,7 +110,7 @@ def _types(c: Change, a: Document | None, b: Document | None) -> str:
     """`` (type: X → Y)`` when *c* makes a node a union or a ref or stops it being one, else ``""``."""
     if c.op != "modified" or c.attr not in ("type", "ref") or (c.old is not None and c.new is not None):
         return ""
-    na, nb = (doc.get(c.selector) if doc else None for doc in (a, b))
+    na, nb = (doc.resolve(c.selector) if doc else None for doc in (a, b))
     old, new = (str(_SPELL.spelling(n)) if n is not None else "" for n in (na, nb))
     return f" (type: {old or '?'} → {new or '?'})" if old != new else ""
 

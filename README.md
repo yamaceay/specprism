@@ -50,7 +50,7 @@ removals and type changes, not noise. About 3 seconds per check. See the
 Python 3.11 or newer.
 
 ```bash
-uv tool install git+https://github.com/yamaceay/specprism@v0.4.0    # or: pipx install git+https://...
+uv tool install git+https://github.com/yamaceay/specprism@v0.4.1    # or: pipx install git+https://...
 specprism --help
 ```
 

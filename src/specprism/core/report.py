@@ -12,7 +12,10 @@ Formats
              suppressed changes carry a SARIF suppression with the reason.
 ``md``       Markdown for a PR comment: summary, then findings grouped by
              namespace and severity (info collapsed), with know-how reasons and
-             notes inline.
+             notes inline.  Repeated findings share one line with a count
+             and a few examples, when there are more than the examples: the
+             same edit (attr, old and new value) or, for other ops, a node of
+             the same name, with the same status and know-how.
 
 Drift findings are labelled ``drift`` (SARIF rule ``drift``); an added or
 removed one is a node without a counterpart on the other side.
@@ -36,6 +39,7 @@ from .serialize import dump, dump_obj
 Format = Literal["text", "changes", "json", "md", "sarif"]
 
 ICONS = {"unexplained": "❌", "explained": "✅", "suppressed": "🔇"}
+EXAMPLES = 3            # md: selectors shown for a group of repeated findings
 
 
 def render(fmt: Format, verdict: Verdict, a: Document, b: Document, *,
@@ -92,9 +96,9 @@ def _label(c: Change) -> str:
     return c.op if c.drift is None else "drift"
 
 
-def _line(f: Finding) -> str:
+def _line(f: Finding, where: str | None = None) -> str:
     c = f.change
-    text = f"- {ICONS[f.status]} **{_label(c)}** `{c.selector}`"
+    text = f"- {ICONS[f.status]} **{_label(c)}** {where or f'`{c.selector}`'}"
     if c.op == "modified":
         text += f" · {c.attr}: {_value(c.old)} → {_value(c.new)}"
     elif c.drift:
@@ -108,6 +112,43 @@ def _line(f: Finding) -> str:
     if tags:
         text += f"\n  <sub>{'; '.join(tags)}</sub>"
     return text
+
+
+def _key(f: Finding) -> tuple[Any, ...]:
+    """What repeated findings share: the same edit (attr and values) for ``modified``, else the
+    same node name (``removed`` ``igic`` in each country)."""
+    c = f.change
+    what = (c.attr, _value(c.old), _value(c.new)) if c.op == "modified" else parse(c.selector).segments[-1:]
+    return (f.status, c.op, c.drift, tuple(f.knowhow), tuple(f.reasons), tuple(f.notes), *what)
+
+
+def _common_tail(selectors: list[str]) -> str:
+    """``…/<segments every selector ends with>``, or ``""`` if they share none."""
+    parsed = [parse(s) for s in selectors]
+    n = 0
+    while all(len(p.segments) > n and p.segments[-1 - n] == parsed[0].segments[-1 - n] for p in parsed):
+        n += 1
+    if not n:
+        return ""
+    first = parsed[0]
+    return "…/" + str(type(first)(first.namespace, first.segments[-n:])).partition(":")[2]
+
+
+def _lines(findings: list[Finding]) -> list[str]:
+    """One line per finding, but one per group of more than ``EXAMPLES`` repeated findings."""
+    groups: dict[tuple[Any, ...], list[Finding]] = {}
+    for f in findings:
+        groups.setdefault(_key(f), []).append(f)
+    out: list[str] = []
+    for group in groups.values():
+        if len(group) <= EXAMPLES:
+            out += map(_line, group)
+            continue
+        tail = _common_tail([f.change.selector for f in group])
+        head, _, notes = _line(group[0], f"×{len(group)}" + (f" `{tail}`" if tail else "")).partition("\n")
+        examples = "".join(f"\n  - `{f.change.selector}`" for f in group[:EXAMPLES])
+        out.append(f"{head}{examples}\n  - … and {len(group) - EXAMPLES} more" + (f"\n{notes}" if notes else ""))
+    return out
 
 
 def markdown(verdict: Verdict, shown: list[Finding]) -> str:
@@ -128,9 +169,9 @@ def markdown(verdict: Verdict, shown: list[Finding]) -> str:
             group = [f for f in shown if f.namespace == ns and f.severity == sev]
             if group and sev == "info":
                 out += ["", f"<details><summary><b>info</b> ({len(group)})</summary>", "",
-                        *map(_line, group), "", "</details>"]
+                        *_lines(group), "", "</details>"]
             elif group:
-                out += ["", f"**{sev}**", "", *map(_line, group)]
+                out += ["", f"**{sev}**", "", *_lines(group)]
     if not shown:
         out += ["", "_No changes._"]
     return "\n".join(out) + "\n"

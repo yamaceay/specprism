@@ -482,7 +482,10 @@ The `pyrules` built-ins are described in section 6.
 `--format`: `text` (unified YAML diff, the default for `diff`, followed by
 drift findings and violated expectations), `changes`
 (YAML), `json`, `md` (the default for `check`, made for PR comments), and
-`sarif` for code scanning. In SARIF each change is located at its node in B
+`sarif` for code scanning. `md` puts repeated findings on one line with a
+count and three examples (the same edit, such as `maximum: null → 100` on 97
+parameters, or a node of the same name removed in many places); `changes`,
+`json` and `sarif` keep one record per change. In SARIF each change is located at its node in B
 (YAML sources record line numbers; `extract --with-source` shows them), and
 explained or suppressed changes carry a suppression with the know-how reason.
 Suppressed changes are hidden unless `--show-suppressed`.

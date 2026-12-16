@@ -32,10 +32,14 @@ side.
 
 An attr compared by ``target`` (``ref`` in the default profile) holds the
 selector of another node.  When its value changes, the node it pointed to in
-A is diffed against the one it points to in B; if they differ only in prose
-attrs, nothing is reported.  Refs inside those nodes are compared the same
-way, and a pair already being compared counts as the same (so recursive
-schemas terminate).
+A is diffed against the one it points to in B.  If they differ only in prose
+attrs, nothing is reported; otherwise their differences (prose aside) are
+reported below the node holding the ref, instead of the ref change: a field
+added to the new target is ``added`` at ``<use site>/properties/<field>``.
+Such selectors pass through a ref; :meth:`.ir.Document.resolve` finds their
+nodes.  Refs inside the targets are compared the same way; a pair already
+being compared counts as the same, and one already being expanded is
+reported as a plain ref change (so recursive schemas terminate).
 
 Output order is deterministic: pre-order traversal, namespaces and unordered
 children sorted by name, ordered children in B's order then A-only names.
@@ -106,12 +110,33 @@ class _Differ:
         self.out = out
         self.docs = docs
         self.targets = {} if targets is None else targets   # (ref in A, ref in B) -> same?
+        self.expanding: set[tuple[str, str]] = set()          # pairs whose differences are being reported
 
     def same(self, sel: Selector, attr: str, x: Any, y: Any) -> bool:
         if (self.docs and isinstance(x, str) and isinstance(y, str) and x != y
                 and self.opts.compare_mode(sel, attr) is Compare.TARGET):
             return self.same_target(x, y)
         return self.opts.same(sel, attr, x, y)
+
+    def expand_target(self, sel: Selector, attr: str, x: Any, y: Any, sel_a: Selector) -> bool:
+        """For a ref whose targets differ, report their differences below *sel*; False if it
+        cannot (not a ``target`` attr, a missing target, or a pair already being expanded)."""
+        if not (self.docs and isinstance(x, str) and isinstance(y, str)
+                and self.opts.compare_mode(sel, attr) is Compare.TARGET and (x, y) not in self.expanding):
+            return False
+        a, b = self.docs
+        try:
+            na, nb = a.get(x), b.get(y)
+        except SelectorError:
+            return False
+        if na is None or nb is None:
+            return False
+        out: list[Change] = []
+        inner = _Differ(self.opts, out, self.docs, self.targets)
+        inner.expanding = self.expanding | {(x, y)}
+        inner.node(sel, na.model_copy(update={"name": nb.name}), nb, sel_a)
+        self.out.extend(c for c in out if not (c.op == "modified" and c.attr in self.opts.prose))
+        return True
 
     def _prose_only(self, changes: list[Change]) -> bool:
         return all(c.op == "modified" and c.attr in self.opts.prose for c in changes)
@@ -151,6 +176,8 @@ class _Differ:
             in_a, in_b = key in a.attrs, key in b.attrs
             if in_a and in_b:
                 if self.same(sel, key, a.attrs[key], b.attrs[key]):
+                    continue
+                if self.expand_target(sel, key, a.attrs[key], b.attrs[key], sel_a or sel):
                     continue
             elif self.opts.compare_mode(sel, key) is Compare.IGNORE:
                 continue

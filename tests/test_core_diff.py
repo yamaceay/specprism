@@ -366,14 +366,28 @@ def test_a_ref_re_pointed_to_an_identical_copy_is_not_a_change() -> None:
     b = _refs("T", S=_obj("a", title="S", doc="old"), T=_obj("a", title="T", doc="new"))
     assert [(c.op, c.selector) for c in diff(a, b)] == [("added", "api:T")]
     assert ("modified", "api:use", "ref") in {(c.op, c.selector, c.attr) for c in diff(a, b, STRICT)}
-    assert any(c.attr == "ref" for c in diff(a, b, DiffConfig(prose=["doc"])))      # title counts now
+    assert ("modified", "api:use", "title") in {                                    # title counts now
+        (c.op, c.selector, c.attr) for c in diff(a, b, DiffConfig(prose=["doc"]))}
 
 
-def test_a_ref_re_pointed_to_a_different_schema_is_a_change() -> None:
-    a, b = _refs("S", S=_obj("a")), _refs("T", T=_obj("a", "b"))
-    assert ("modified", "api:use", "ref") in {(c.op, c.selector, c.attr) for c in diff(a, b)}
-    gone = _refs("T", S=_obj("a"))                                                  # dangling
+def test_a_ref_re_pointed_to_a_different_schema_reports_the_differences_where_it_is_used() -> None:
+    a, b = _refs("S", S=_obj("a", title="S")), _refs("T", T=_obj("a", "b", title="T"))
+    assert [(c.op, c.selector) for c in diff(a, b)] == [
+        ("removed", "api:S"), ("added", "api:T"), ("added", "api:use/b")]
+    assert b.resolve("api:use/b") is b.get("api:T/b") and b.get("api:use/b") is None
+    gone = _refs("T", S=_obj("a"))                                                  # dangling: the ref itself
     assert ("modified", "api:use", "ref") in {(c.op, c.selector, c.attr) for c in diff(a, gone)}
+
+
+def test_differences_below_recursive_re_pointed_refs_end() -> None:
+    def tree(name: str, *fields: str) -> Document:
+        node = _obj(*fields)
+        node.children["self"] = Node(kind="prop", name="self", attrs={"ref": f"api:{name}"})
+        return _refs(name, **{name: node})
+
+    changes = diff(tree("S", "a"), tree("T", "a", "b"))
+    assert ("added", "api:use/b") in {(c.op, c.selector) for c in changes}
+    assert ("modified", "api:use/self", "ref") in {(c.op, c.selector, c.attr) for c in changes}
 
 
 def test_refs_inside_targets_are_followed_and_cycles_end() -> None:

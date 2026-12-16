@@ -173,9 +173,9 @@ def _applies(rule: Rule, change: Change, a: Document, b: Document) -> bool:
     if not parse_pattern(rule.match).matches(parse(change.selector)):
         return False
     old = change.old if change.op == "renamed" else change.selector
-    if w.attr_old and not _has(a.get(old), w.attr_old):
+    if w.attr_old and not _has(a.resolve(old), w.attr_old):
         return False
-    if w.attr_new and (change.op == "removed" or not _has(b.get(change.selector), w.attr_new)):
+    if w.attr_new and (change.op == "removed" or not _has(b.resolve(change.selector), w.attr_new)):
         return False
     return all(_context(key, a, old, b, change.selector) == _as_set(v) for key, v in w.context.items())
 

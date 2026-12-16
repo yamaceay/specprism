@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tag the merged release commit and push the tag, which starts the release
-# workflow (.github/workflows/release.yml: tests, build, PyPI, GitHub release).
+# workflow (.github/workflows/release.yml: tests, build, PyPI, GitHub release;
+# a pre-release version skips PyPI).
 #
 #   scripts/tag.sh [-y]      (-y: do not ask before pushing)
 #
@@ -22,10 +23,10 @@ git fetch -q --tags origin master
 notes=$(scripts/changelog.sh "$version") || die "CHANGELOG.md has no section for $version"
 ! grep -q TODO <<<"$notes" || die "the CHANGELOG.md section for $version still has a TODO"
 
-kind=release; [[ ! $version =~ [a-z] ]] || kind=pre-release
-echo "Tagging $(git log -1 --format='%h %s') as $tag ($kind)"
+where="PyPI and GitHub"; [[ ! $version =~ [a-z] ]] || where="GitHub only (pre-release)"
+echo "Tagging $(git log -1 --format='%h %s') as $tag, for $where"
 if [ "${1:-}" != -y ]; then
-  read -rp "Push $tag to origin (publishes the $kind to PyPI and GitHub)? [y/N] " answer
+  read -rp "Push $tag to origin (publishes to $where)? [y/N] " answer
   [ "$answer" = y ] || die "stopped"
 fi
 git tag -a "$tag" -m "specprism $version"

@@ -3,7 +3,7 @@
 Releases go to [PyPI](https://pypi.org/project/specprism/) and to
 [GitHub releases](https://github.com/yamaceay/specprism/releases). Pushing a
 `v*` tag starts `.github/workflows/release.yml`, which tests, builds, uploads
-and publishes the release notes. The scripts in `scripts/` do each step and
+and publishes the release notes (pre-releases: GitHub only). The scripts in `scripts/` do each step and
 also run by hand.
 
 | Script | Does |
@@ -28,11 +28,12 @@ fix it and release the next patch version.
 ## Pre-releases
 
 A version ending in `aN`, `bN` or `rcN` (`scripts/bump.sh 0.6.0rc1`) is a
-pre-release. It is cut like any release and goes to PyPI and GitHub, but
-installers skip it unless it is asked for (`uv tool install specprism==0.6.0rc1`
-or `--prerelease allow`), GitHub marks it as a pre-release rather than the
-latest release, and the install commands in the docs stay on the last stable
-version. Each pre-release gets its own changelog section.
+pre-release. It is cut like any release, but goes to GitHub only: the
+workflow skips PyPI (and the `pypi` environment), GitHub marks it as a
+pre-release rather than the latest release, and the install commands in the
+docs stay on the last stable version. Install one from its tag:
+`uv tool install git+https://github.com/yamaceay/specprism@v0.6.0rc1`. Each
+pre-release gets its own changelog section.
 
 ## Trying it first
 

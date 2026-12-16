@@ -9,8 +9,8 @@ while the version is 0.x, minor versions may change formats.
 
 - Releases go to PyPI: a tag-triggered workflow (`release.yml`, trusted
   publishing) and scripts to bump, tag, build and publish (`scripts/`,
-  docs/releasing.md). Pre-release versions (`0.6.0rc1`) become PyPI
-  pre-releases and GitHub pre-releases.
+  docs/releasing.md). Pre-release versions (`0.6.0rc1`) are GitHub
+  pre-releases only, not uploaded to PyPI.
 
 ### Fixed
 

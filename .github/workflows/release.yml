@@ -1,5 +1,6 @@
 # Release on a pushed v* tag (scripts/tag.sh): test, build and check, upload to
-# PyPI, then publish the GitHub release with the changelog section.
+# PyPI, then publish the GitHub release with the changelog section. A
+# pre-release tag (v0.6.0rc1) skips PyPI: it becomes a GitHub pre-release only.
 #
 # PyPI trusts this workflow directly (trusted publishing), so no API token is
 # stored. One-time setup: a PyPI (pending) publisher for project specprism,
@@ -17,6 +18,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.kind.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
 
@@ -30,20 +33,37 @@ jobs:
       - name: Build and check
         run: scripts/pypi.sh
 
+      - id: kind
+        run: '[[ $GITHUB_REF_NAME =~ ^v[0-9.]+(a|b|rc)[0-9]+$ ]] && echo prerelease=true >> "$GITHUB_OUTPUT" || true'
+
       - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
 
-  publish:
+  pypi:
     needs: build
+    if: needs.build.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     environment:
       name: pypi
       url: https://pypi.org/p/specprism
     permissions:
-      contents: write          # the GitHub release
       id-token: write          # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+
+  github:
+    needs: [build, pypi]
+    if: ${{ !failure() && !cancelled() }}   # after the upload, or with no upload (pre-release)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -51,8 +71,6 @@ jobs:
         with:
           name: dist
           path: dist/
-
-      - uses: pypa/gh-action-pypi-publish@v1.14.3
 
       - name: GitHub release
         env:

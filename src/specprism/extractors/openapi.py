@@ -53,7 +53,10 @@ Every keyword without a structural role becomes an attr: ``description`` is
 renamed ``doc``; a keyword starting with ``@`` (JSON-LD's ``@id``) is renamed
 ``x-@...``, since ``@`` names are derived attrs; mappings are flattened to dotted keys (``discriminator.propertyName``);
 lists of scalars stay lists; other values become canonical JSON text.  Always
-applied: ``false`` values of keywords whose default is ``false`` are dropped;
+applied: ``false`` values of keywords whose default is ``false`` are dropped,
+and so are schema keywords that state their default (``additionalProperties``,
+``items`` and the like set to ``true`` or ``{}``; ``minLength``, ``minItems``,
+``minProperties`` set to ``0``);
 ``type``, ``tags`` and ``requires`` are sorted; ``security`` requirements are
 rendered as sorted strings (``"apiKey & oauth2[read, write]"``; ``{}`` is
 ``"anonymous"``).  ``required`` names without a matching property are kept
@@ -129,6 +132,9 @@ STRUCTURAL = SUBSCHEMA | SUBSCHEMA_MAPS | {*VARIANTS, "prefixItems"}
 FALSE_BY_DEFAULT = frozenset({"deprecated", "nullable", "readOnly", "writeOnly", "uniqueItems",
                               "required", "allowEmptyValue", "allowReserved",
                               "exclusiveMinimum", "exclusiveMaximum"})
+ANY_BY_DEFAULT = frozenset({"additionalProperties", "unevaluatedProperties", "additionalItems",
+                            "unevaluatedItems", "items", "propertyNames"})   # true / {} = absent
+ZERO_BY_DEFAULT = frozenset({"minLength", "minItems", "minProperties"})
 SORTED = frozenset({"type", "tags", "requires"})
 PROSE = frozenset({"title", "description"})
 RENAMED = {"requestBody": "request"}
@@ -387,6 +393,7 @@ class _Extractor:
                 body = self._flatten_allof(body, expand=bool(canon.expand_refs))
             if "$ref" in body and not ref:                       # folded onto a $ref member
                 return self._schema(kind, name, body, sel)
+            body = {k: v for k, v in body.items() if not _is_default(k, v)}
 
             props = body.get("properties") if isinstance(body.get("properties"), dict) else {}
             required = set(body.get("required") or ()) if isinstance(body.get("required"), list) else set()
@@ -608,6 +615,13 @@ def _segments(ref: str) -> list[str] | None:
     if not ref.startswith("#/"):
         return None
     return [unquote(s).replace("~1", "/").replace("~0", "~") for s in ref[2:].split("/")]
+
+
+def _is_default(key: str, v: Any) -> bool:
+    """True if schema keyword *key* is set to the value it has when absent."""
+    if key in ANY_BY_DEFAULT:
+        return v is True or (isinstance(v, dict) and not v)
+    return key in ZERO_BY_DEFAULT and type(v) is int and v == 0
 
 
 def _is_scalar(v: Any) -> bool:

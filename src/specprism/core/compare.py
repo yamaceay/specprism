@@ -27,6 +27,9 @@ Rules are applied in order on top of the profile; for any question the
           compare: set
         - match: "code:**"       # renames apply to the *children* of matching nodes
           renames: {enabled: true, threshold: 0.7}
+        - match: "api:**"        # child groups that merge into / choose among
+          merge: [allOf]         #   their members (see "Groups")
+          unions: [oneOf, anyOf]
 
 Comparators
 -----------
@@ -39,8 +42,10 @@ Comparators
 ``target``    for an attr holding a selector (``ref``): the same if equal, or
               if the nodes they point to (in A and in B) differ only in
               *prose* attrs (``doc``, ``title`` by default).  Re-pointing a
-              ref to an identical copy of its target is not a change.  Needs
-              both documents; without them it falls back to ``numeric``.
+              ref to an identical copy of its target is not a change, and
+              neither is replacing an inline node by a ref to an identical
+              one (or the reverse).  Needs both documents; without them it
+              falls back to ``numeric``.
 ``ignore``    never reported.
 
 The pseudo-attrs ``@kind`` and ``@ordered`` go through the same lookup, so a
@@ -48,18 +53,40 @@ rule can e.g. ignore kind changes under some subtree.  Derived attrs
 (``@name``, computed by an extractor; see :mod:`.ir`) start as ``ignore`` in
 every profile; a rule naming them in ``attrs`` reports them again.
 
+Groups
+------
+Two rule fields name child groups of a node by what they mean (both are
+set in ``standard`` and ``lenient`` for OpenAPI):
+
+``merge``     groups whose members all apply (``allOf``).  When such a group
+              changes shape (members added, removed, re-pointed, or turned
+              into the node's own children), the node is compared as if its
+              members (through refs) were merged into it; a property that only
+              moved between members is not a change.  A property defined by
+              two members that differ keeps both (they all apply), and a name
+              one member requires and another defines is required.  Members
+              whose own attrs clash keep the plain comparison.
+``unions``    groups whose members are alternatives (``oneOf``, ``anyOf``).
+              A node that becomes such a union, with one member equivalent to
+              the node it was, is reported as the other members ``added``
+              (and the reverse as ``removed``).  One such group replaced by
+              another (``oneOf`` by ``anyOf``) is ``renamed``, with its
+              members compared below it.
+
 Profiles
 --------
 ``strict``    exact everywhere, no rename detection.
 ``standard``  numeric everywhere, ``ref`` by ``target``; rename detection only
               among the members of ``oneOf`` / ``anyOf`` / ``allOf`` (threshold
-              0.8, ``ignore_identical``).  (default)
+              0.8, ``ignore_identical``); ``merge: [allOf]``, ``unions: [oneOf,
+              anyOf]``.  (default)
 ``lenient``   ``set`` everywhere (so scalars are numeric, lists unordered);
               ``ref`` by ``target``; ``doc`` ignored; rename detection on
-              (threshold 0.8; union members as in ``standard``).
+              (threshold 0.8; union members and groups as in ``standard``).
 
 Rename settings: ``enabled``, ``threshold`` (minimum similarity, see
-:meth:`~.diff._Differ.similarity`) and ``ignore_identical``: a pair that
+:meth:`~.diff._Differ.similarity`; refs that differ are read through) and
+``ignore_identical``: a pair that
 differs at most in prose attrs is not reported at all, for children whose
 names carry no meaning of their own (the extractor made them up).
 """
@@ -145,12 +172,14 @@ class DiffRule(BaseModel):
     attrs: list[str] | None = None        # None = all attrs
     compare: Compare | None = None
     renames: RenameSettings | None = None
+    merge: list[str] | None = None        # child groups whose members all apply
+    unions: list[str] | None = None       # child groups whose members are alternatives
 
     @model_validator(mode="after")
     def _check(self) -> DiffRule:
         parse_pattern(self.match)          # raises SelectorError on bad patterns
-        if self.compare is None and self.renames is None:
-            raise ValueError(f"rule {self.match!r}: set 'compare' and/or 'renames'")
+        if self.compare is None and self.renames is None and self.merge is None and self.unions is None:
+            raise ValueError(f"rule {self.match!r}: set 'compare', 'renames', 'merge' or 'unions'")
         if self.attrs is not None and self.compare is None:
             raise ValueError(f"rule {self.match!r}: 'attrs' needs 'compare'")
         return self
@@ -164,14 +193,15 @@ _TARGETS = DiffRule(match="**", attrs=["ref"], compare=Compare.TARGET)
 # an added look-alike, and say nothing when only that name changed.
 _MEMBERS = [DiffRule(match=f"*:**/{k}", renames=RenameSettings(threshold=0.8, ignore_identical=True))
             for k in ("oneOf", "anyOf", "allOf")]
+_GROUPS = DiffRule(match="**", merge=["allOf"], unions=["oneOf", "anyOf"])
 
 PROFILES: dict[str, tuple[Compare, RenameSettings, list[DiffRule]]] = {
     "strict": (Compare.EXACT, _OFF, []),
-    "standard": (Compare.NUMERIC, _OFF, [_TARGETS, *_MEMBERS]),
+    "standard": (Compare.NUMERIC, _OFF, [_TARGETS, *_MEMBERS, _GROUPS]),
     "lenient": (
         Compare.SET,           # lists as sets; scalars fall back to numeric
         RenameSettings(enabled=True, threshold=0.8),
-        [_TARGETS, *_MEMBERS, DiffRule(match="**", attrs=["doc"], compare=Compare.IGNORE)],
+        [_TARGETS, *_MEMBERS, _GROUPS, DiffRule(match="**", attrs=["doc"], compare=Compare.IGNORE)],
     ),
 }
 
@@ -218,6 +248,7 @@ class DiffOptions:
         self._rename_rules = [(p, r) for p, r in self._rules if r.renames is not None]
         self.any_renames = default_renames.enabled or any(
             r.renames.enabled for _, r in self._rename_rules)
+        self._group_rules = [(p, r) for p, r in self._rules if r.merge is not None or r.unions is not None]
 
     def compare_mode(self, sel: Selector, attr: str) -> Compare:
         derived = is_derived(attr)
@@ -240,6 +271,17 @@ class DiffOptions:
             if match(pat, parent):
                 settings = rule.renames  # type: ignore[assignment]
         return settings
+
+
+    def groups(self, sel: Selector) -> tuple[frozenset[str], frozenset[str]]:
+        """``(merge, unions)``: the child group names of the node at *sel* (see "Groups")."""
+        merge: list[str] = []
+        unions: list[str] = []
+        for pat, rule in self._group_rules:
+            if match(pat, sel):
+                merge = rule.merge if rule.merge is not None else merge
+                unions = rule.unions if rule.unions is not None else unions
+        return frozenset(merge), frozenset(unions)
 
 
 DEFAULT = DiffConfig().resolve()

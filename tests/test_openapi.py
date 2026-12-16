@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 import yaml
 
+from specprism.core.compare import DiffConfig
 from specprism.core.diff import diff
 from specprism.core.ir import Document
 from specprism.core.serialize import dump, dump_obj
@@ -139,6 +140,61 @@ def test_strict_profile_keeps_null_forms_apart() -> None:
     a = _doc(_spec({"S": {"type": "string", "nullable": True}}), strict)
     b = _doc(_spec({"S": {"type": ["string", "null"]}}), strict)
     assert diff(a, b)
+
+
+def test_const_is_a_one_value_enum() -> None:
+    a = _doc(_spec({"S": {"type": "string", "enum": ["auto"]}}))
+    b = _doc(_spec({"S": {"type": "string", "const": "auto"}}))
+    assert diff(a, b) == []
+    assert b.get("api:schemas/S").attrs == {"type": "string", "enum": ["auto"]}
+    both = _doc(_spec({"S": {"const": "a", "enum": ["a", "b"]}})).get("api:schemas/S").attrs
+    assert both == {"const": "a", "enum": ["a", "b"]}                    # left as written
+    strict = OpenAPIConfig(profile="strict")
+    assert diff(_doc(_spec({"S": {"enum": ["auto"]}}), strict), _doc(_spec({"S": {"const": "auto"}}), strict))
+
+
+def test_a_one_member_union_is_its_member() -> None:
+    plain = _doc(_spec({"S": {"$ref": "#/components/schemas/T", "description": "d"},
+                        "T": {"type": "object"}}))
+    for key in ("oneOf", "anyOf", "allOf"):
+        wrapped = _doc(_spec({"S": {key: [{"$ref": "#/components/schemas/T"}], "description": "d",
+                                    "discriminator": {"propertyName": "kind"}},
+                              "T": {"type": "object"}}))
+        assert diff(plain, wrapped) == [], key
+    nested = _doc(_spec({"S": {"anyOf": [{"oneOf": [{"type": "string"}]}]}}))
+    assert nested.get("api:schemas/S").attrs == {"type": "string"}
+    clash = _doc(_spec({"S": {"type": "object", "allOf": [{"type": "string"}]}}))
+    assert "allOf" in clash.get("api:schemas/S").children
+
+
+def test_a_negated_type_list_is_the_types_it_leaves() -> None:
+    a = _doc(_spec({"S": {"not": {"type": ["array", "string", "number", "boolean"]}}}))
+    b = _doc(_spec({"S": {"type": ["object", "null"]}}))
+    assert diff(a, b) == []
+    assert a.get("api:schemas/S").attrs == {"type": "object", "nullable": True}
+    kept = [{"not": {"type": "integer"}}, {"type": "object", "not": {"type": "string"}},
+            {"not": {"type": "string", "pattern": "x"}}]
+    for raw in kept:
+        assert "not" in _doc(_spec({"S": raw})).get("api:schemas/S").children, raw
+    assert _doc(_spec({"S": {"not": {"type": "string"}}})).get("api:schemas/S").attrs == {
+        "type": ["array", "boolean", "number", "object"], "nullable": True}
+
+
+def test_allof_is_compared_by_what_it_merges_to() -> None:
+    base = {"type": "object", "properties": {"a": {"type": "integer", "nullable": True}, "b": {"type": "string"}}}
+    a = _doc(_spec({"Base": base, "S": {"allOf": [
+        {"$ref": "#/components/schemas/Base"},
+        {"type": "object", "properties": {"a": {"type": "integer"}, "c": {"type": "string"}}}]}}))
+    moved = _doc(_spec({"Base": base, "Mid": {"allOf": [
+        {"$ref": "#/components/schemas/Base"},
+        {"type": "object", "properties": {"a": {"type": "integer"}}}]}, "S": {"allOf": [
+        {"$ref": "#/components/schemas/Mid"}, {"properties": {"c": {"type": "string"}}}]}}))
+    assert [(c.op, c.selector) for c in diff(a, moved)] == [("added", "api:schemas/Mid")]
+    assert moved.resolve("api:schemas/S/properties/b") is moved.get("api:schemas/Base/properties/b")
+    assert moved.resolve("api:schemas/S/properties/c") is not None
+    strict = OpenAPIConfig(profile="strict")                    # strict: allOf compared as written
+    wrapped = _doc(_spec({"Base": base, "S": {"allOf": [{"$ref": "#/components/schemas/Base"}]}}), strict)
+    assert diff(wrapped, _doc(_spec({"Base": base, "S": base}), strict), DiffConfig.strict())
 
 
 def test_property_named_description_is_kept() -> None:

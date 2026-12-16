@@ -49,6 +49,23 @@ use a fake model and never call the network.
 - **Errors say where.** Configuration and parse errors are `ValueError`s with
   the file (and line); the CLI reports them with exit code 2.
 
+### Benchmarks on real APIs
+
+`bench/stripe.sh` and `bench/openai.sh` run specprism over the published
+history of those APIs (see the case studies in the docs). They download a
+few hundred MB and take minutes, so CI does not run them, and tests never
+depend on a vendor's spec: when a benchmark finds a problem, the fix comes
+with a small hand-written fixture that shows the pattern. Run them yourself
+when you change the diff, the policy or an extractor, and before a release:
+
+```bash
+uv venv ~/.cache/sp-bench && uv pip install --python ~/.cache/sp-bench/bin/python .
+SPECPRISM=~/.cache/sp-bench/bin/specprism bench/openai.sh ~/.cache/sp-bench/openai
+```
+
+The copy is not editable, so edits made while a benchmark runs do not mix
+into its results. Pass the same work directory again to reuse the download.
+
 ### Code style
 
 - Every module starts with a docstring: its name, one line on what it does,

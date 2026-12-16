@@ -96,6 +96,7 @@ def test_extract_show_and_parse_alias() -> None:
     assert "\napi:\n  kind: openapi.api" in run("extract", V2)
     assert "ref: api:schemas/Money" in run("show", "api:schemas/Payment", V2)
     run("show", "api:schemas/Nope", V2, code=2)
+    assert "minimum: 0.01" in run("show", "api:schemas/Payment/properties/amount/properties/amount", V2)
     assert run("parse", V2).startswith("api:")
 
 

@@ -46,7 +46,7 @@ def _unresolved(e: Note | KnownChange | Suppress | Equivalence, docs: list[Docum
     if isinstance(e, Equivalence) and e.checked:
         return _unresolved_links(e, docs)
     texts = [e.a, e.b] if isinstance(e, Equivalence) else [e.match]
-    return [t for t in texts if "*" not in t and all(d.get(t) is None for d in docs)]
+    return [t for t in texts if "*" not in t and all(d.resolve(t) is None for d in docs)]
 
 
 def _unresolved_links(e: Equivalence, docs: list[Document]) -> list[str]:
@@ -61,6 +61,6 @@ def _unresolved_links(e: Equivalence, docs: list[Document]) -> list[str]:
             for sel in found:
                 for path in paths:
                     group = below(sel, path)
-                    if all(d.get(group) is None for d in docs):
+                    if all(d.resolve(group) is None for d in docs):
                         out.append(str(group))
     return out

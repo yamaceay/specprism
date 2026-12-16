@@ -52,6 +52,9 @@ anthropic = "specprism.ai.anthropic:Anthropic"
 [tool.hatch.build.targets.wheel]
 packages = ["src/specprism"]
 
+[tool.hatch.build.targets.sdist]
+exclude = [".hypothesis", ".pytest_cache", ".ruff_cache", "dist", "site"]   # caches, even when not gitignored
+
 [dependency-groups]
 dev = [
     "pytest>=7",

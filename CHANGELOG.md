@@ -3,6 +3,19 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Added
+
+- Releases go to PyPI: a tag-triggered workflow (`release.yml`, trusted
+  publishing) and scripts to bump, tag, build and publish (`scripts/`,
+  docs/releasing.md). Pre-release versions (`0.6.0rc1`) are GitHub
+  pre-releases only, not uploaded to PyPI.
+
+### Fixed
+
+- The README links work on PyPI; the source package leaves out test caches.
+
 ## 0.5.0 (2026-12-16)
 
 **Upgrading:** re-extract stored baselines (new canonical forms).

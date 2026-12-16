@@ -13,6 +13,9 @@ api:
           children:
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
               children:
                 '200':
                   kind: openapi.response

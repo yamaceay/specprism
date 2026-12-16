@@ -21,6 +21,9 @@ api:
           children:
             parameters:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 header:
                   kind: openapi.group
@@ -46,6 +49,9 @@ api:
                             type: string
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
               children:
                 '204':
                   kind: openapi.response
@@ -61,6 +67,9 @@ api:
           children:
             parameters:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 cookie:
                   kind: openapi.group
@@ -111,6 +120,9 @@ api:
                         ref: api:parameters/Limit
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
               children:
                 '200':
                   kind: openapi.response
@@ -157,6 +169,9 @@ api:
           children:
             parameters:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 header:
                   kind: openapi.group
@@ -182,6 +197,9 @@ api:
                             type: string
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
               children:
                 '200':
                   kind: openapi.response
@@ -195,6 +213,9 @@ api:
           children:
             parameters:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 header:
                   kind: openapi.group
@@ -220,6 +241,9 @@ api:
                             type: string
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
               children:
                 '200':
                   kind: openapi.response
@@ -239,6 +263,9 @@ api:
                       children:
                         request:
                           kind: openapi.request
+                          attrs:
+                            '@used_in':
+                            - output
                           children:
                             content:
                               kind: openapi.group
@@ -252,6 +279,9 @@ api:
                                         ref: api:schemas/Pet
                         responses:
                           kind: openapi.group
+                          attrs:
+                            '@used_in':
+                            - input
                           children:
                             '200':
                               kind: openapi.response
@@ -259,61 +289,9 @@ api:
                                 doc: Received
             parameters:
               kind: openapi.group
-              children:
-                header:
-                  kind: openapi.group
-                  children:
-                    x-trace:
-                      kind: openapi.parameter
-                      children:
-                        schema:
-                          kind: openapi.schema
-                          attrs:
-                            type: string
-                path:
-                  kind: openapi.group
-                  children:
-                    id:
-                      kind: openapi.parameter
-                      attrs:
-                        required: true
-                      children:
-                        schema:
-                          kind: openapi.schema
-                          attrs:
-                            type: string
-            request:
-              kind: openapi.request
-              children:
-                content:
-                  kind: openapi.group
-                  children:
-                    application/merge-patch+json:
-                      kind: openapi.media
-                      children:
-                        schema:
-                          kind: openapi.schema
-                          attrs:
-                            type: object
-                    text/plain:
-                      kind: openapi.media
-                      children:
-                        schema:
-                          kind: openapi.schema
-                          attrs:
-                            type: string
-            responses:
-              kind: openapi.group
-              children:
-                '200':
-                  kind: openapi.response
-                  attrs:
-                    doc: Patched
-        PUT /pets/{id}:
-          kind: openapi.operation
-          children:
-            parameters:
-              kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 header:
                   kind: openapi.group
@@ -340,9 +318,78 @@ api:
             request:
               kind: openapi.request
               attrs:
+                '@used_in':
+                - input
+              children:
+                content:
+                  kind: openapi.group
+                  children:
+                    application/merge-patch+json:
+                      kind: openapi.media
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: object
+                    text/plain:
+                      kind: openapi.media
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            responses:
+              kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
+              children:
+                '200':
+                  kind: openapi.response
+                  attrs:
+                    doc: Patched
+        PUT /pets/{id}:
+          kind: openapi.operation
+          children:
+            parameters:
+              kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
+              children:
+                header:
+                  kind: openapi.group
+                  children:
+                    x-trace:
+                      kind: openapi.parameter
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+                path:
+                  kind: openapi.group
+                  children:
+                    id:
+                      kind: openapi.parameter
+                      attrs:
+                        required: true
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: string
+            request:
+              kind: openapi.request
+              attrs:
+                '@used_in':
+                - input
                 ref: api:requestBodies/PetBody
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
               children:
                 '204':
                   kind: openapi.response
@@ -353,6 +400,9 @@ api:
           children:
             parameters:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 header:
                   kind: openapi.group
@@ -378,6 +428,9 @@ api:
                             type: string
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
               children:
                 '200':
                   kind: openapi.response
@@ -487,6 +540,9 @@ api:
           children:
             request:
               kind: openapi.request
+              attrs:
+                '@used_in':
+                - output
               children:
                 content:
                   kind: openapi.group
@@ -500,6 +556,9 @@ api:
                             ref: api:schemas/Pet
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 '200':
                   kind: openapi.response

@@ -439,25 +439,43 @@ The built-in OpenAPI policy (`src/specprism/policies/openapi.yaml`):
   component (`api:schemas/X`, ...) → **info**: it is only on the wire where
   something refers to it, and each such use is reported where it is (a ref
   now pointing to a different schema, or left dangling)
-- constraint changes (`enum`, `minimum`, `maxLength`, `nullable`,
-  `deprecated`, ...) → **warning**
 - a new required property / parameter / header, or one made required →
   **breaking**; dropping `required` → **breaking**
+- constraint changes (`enum`, `minimum`, `maxLength`, `nullable`,
+  `additionalProperties`, `deprecated`, ...) → **warning**, and a stated limit
+  narrowed → **breaking**: an upper bound (`maximum`, `maxLength`, ...)
+  decreased, a lower bound (`minimum`, `minLength`, ...) increased, an `enum`
+  value or `nullable` removed. A limit that appears where there was none stays
+  a **warning**: the API may have enforced it all along. A policy rule tells
+  which way a value moved with `when.delta` (`added`, `removed`, `increased`,
+  `decreased`).
 
-Then the direction matters. What the API writes (endpoint responses, webhook
-requests and their parameters) may grow: additions and newly required fields
-→ **info**. What clients write (endpoint requests and parameters, webhook
-responses) may loosen: dropping `required` → **info**.
+Then the direction matters. The extractor marks data the API reads (endpoint
+requests and parameters, webhook and callback responses) and data it writes
+(endpoint responses, webhook and callback requests and parameters) with the
+derived attr `@used_in`: `input` or `output`. Components get the directions
+of the data that refers to them, following references (`$ref`s and
+discriminator mappings) through other components.
 
-Components (`api:schemas/...`, `api:responses/...`, ...) are judged the same
-way, by the data that refers to them. The extractor marks each component
-with the derived attr `@used_in`: `input` (data the API reads refers to it),
-`output` (data it writes), or both, following references (`$ref`s and
-discriminator mappings) through other components. A component gaining a new
-user is not itself reported as a change. A
-component used on one side only in both revisions gets that side's rules; one
-used on both sides, or nowhere, stays conservative: both directions are
-**breaking**. The `pyrules` built-ins are described in section 6.
+- What the API writes may grow and tighten: additions, newly required fields
+  and tightened constraints (new or narrowed limits) → **info**. A loosened
+  constraint (a new `enum` value, `nullable` added, a larger `maxLength`)
+  stays **warning**: readers may not expect the new values.
+- What the API reads may loosen: dropping `required` and loosened constraints
+  → **info**.
+- A component used both ways, or not at all, stays conservative: anything
+  that breaks either side is **breaking**. A component gaining a new user is
+  not itself reported as a change.
+
+To fail on new `enum` values in responses (as some APIs promise), add one rule:
+
+```yaml
+rules:
+  - when: {attr: enum, delta: added, context: {"@used_in": [output]}}
+    severity: breaking
+```
+
+The `pyrules` built-ins are described in section 6.
 
 ## 10. Reports and exit codes
 

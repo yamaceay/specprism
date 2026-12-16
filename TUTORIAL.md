@@ -152,6 +152,8 @@ api                                     openapi.api        info.*, openapi, serv
   reported once.
 - **Variants** are keyed by name, so reordering `oneOf` is not a change.
 - **Always normalized:** `false` defaults (`deprecated: false` = absent),
+  stated schema defaults (`additionalProperties: true`, `items: {}`,
+  `minLength: 0` = absent),
   sorted `type` / `tags`, lower-cased header names, ints kept as ints.
 
 Configurable clean-up, as a profile plus scoped rules (last match wins):

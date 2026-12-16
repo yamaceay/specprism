@@ -159,6 +159,19 @@ def test_false_defaults_equal_absence() -> None:
     assert diff(a, b) == []
 
 
+def test_schema_keywords_stating_their_default_equal_absence() -> None:
+    plain = _doc(_spec({"S": {"type": "object"}, "L": {"type": "array"}}))
+    stated = _doc(_spec({"S": {"type": "object", "additionalProperties": True, "minProperties": 0,
+                               "propertyNames": {}},
+                         "L": {"type": "array", "items": {}, "minItems": 0}}))
+    assert diff(plain, stated) == []
+    closed = _doc(_spec({"S": {"type": "object", "additionalProperties": False, "minProperties": 1},
+                         "L": {"type": "array", "items": {"type": "string"}}}))
+    assert {(c.selector, c.attr) for c in diff(plain, closed)} == {
+        ("api:schemas/S", "additionalProperties"), ("api:schemas/S", "minProperties"),
+        ("api:schemas/L/items", None)}
+
+
 def test_path_parameters_are_merged_and_overridden() -> None:
     spec = _spec({}, paths={"/x/{id}": {
         "parameters": [{"name": "id", "in": "path", "required": True},

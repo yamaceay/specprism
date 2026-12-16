@@ -3,6 +3,16 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Changed
+
+- OpenAPI: schema keywords that state their default are dropped when
+  extracting (`additionalProperties`, `unevaluatedProperties`, `items`,
+  `additionalItems`, `unevaluatedItems`, `propertyNames` set to `true` or `{}`;
+  `minLength`, `minItems`, `minProperties` set to `0`), so writing a default
+  out is not a change. Re-extract stored baselines.
+
 ## 0.3.0 (2026-12-15)
 
 **Upgrading:** the extracted tree changed (`info.*` attrs, `@used_in`), so

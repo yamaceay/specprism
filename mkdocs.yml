@@ -36,8 +36,10 @@ nav:
   - Home: index.md
   - Examples: examples.md
   - Tutorial: tutorial.md
-  - "Case study: Stripe": stripe.md
   - CI: ci.md
+  - Case studies:
+      - case-studies/index.md
+      - Stripe: case-studies/stripe.md
   - Architecture and extending: architecture.md
   - Decision records:
       - adr/README.md

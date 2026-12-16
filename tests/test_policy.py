@@ -51,6 +51,10 @@ def _hook(request: dict[str, Any] | None = None, response: dict[str, Any] | None
                  components={"schemas": schemas or {}})
 
 
+def _s(**kw: Any) -> dict[str, Any]:
+    return {"type": "string", **kw}
+
+
 def _param(required: bool) -> list[Any]:
     return [{"name": "q", "in": "query", "required": required, "schema": {"type": "string"}}]
 
@@ -105,11 +109,42 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
      {"modified api:schemas/S/properties/a required": "breaking"}),
     (_api(schemas={"S": OBJ}), _api(schemas={"S": OBJ_REQ}),
      {"modified api:schemas/S/properties/a required": "breaking"}),
-    # enums: a new value may surprise readers and writers alike
-    (_api(body={"type": "string", "enum": ["a"]}), _api(body={"type": "string", "enum": ["a", "b"]}),
-     {f"modified {REQ} enum": "warning"}),
-    (_api(response={"type": "string", "enum": ["a"]}), _api(response={"type": "string", "enum": ["a", "b"]}),
+    # constraints by direction: tightening breaks writers, loosening may surprise readers
+    (_api(body=_s(enum=["a"])), _api(body=_s(enum=["a", "b"])), {f"modified {REQ} enum": "info"}),
+    (_api(body=_s(enum=["a", "b"])), _api(body=_s(enum=["a"])), {f"modified {REQ} enum": "breaking"}),
+    (_api(body=_s(enum=["a", "b"])), _api(body=_s(enum=["a", "c"])), {f"modified {REQ} enum": "breaking"}),
+    (_api(response=_s(enum=["a"])), _api(response=_s(enum=["a", "b"])), {f"modified {RESP} enum": "warning"}),
+    (_api(response=_s(enum=["a", "b"])), _api(response=_s(enum=["a"])), {f"modified {RESP} enum": "info"}),
+    (_api(response=_s(enum=["a", "b"])), _api(response=_s(enum=["a", "c"])),
      {f"modified {RESP} enum": "warning"}),
+    (_api(body=_s(maxLength=9)), _api(body=_s(maxLength=5)), {f"modified {REQ} maxLength": "breaking"}),
+    (_api(body=_s()), _api(body=_s(maxLength=5)), {f"modified {REQ} maxLength": "warning"}),  # newly stated
+    (_api(body=_s(maxLength=5)), _api(body=_s(maxLength=9)), {f"modified {REQ} maxLength": "info"}),
+    (_api(response=_s(maxLength=9)), _api(response=_s(maxLength=5)), {f"modified {RESP} maxLength": "info"}),
+    (_api(response=_s(maxLength=5)), _api(response=_s()), {f"modified {RESP} maxLength": "warning"}),
+    (_api(body=_s(minLength=1)), _api(body=_s(minLength=2)), {f"modified {REQ} minLength": "breaking"}),
+    (_api(body=_s()), _api(body=_s(minLength=2)), {f"modified {REQ} minLength": "warning"}),
+    (_api(response=_s()), _api(response=_s(minLength=2)), {f"modified {RESP} minLength": "info"}),
+    (_api(body=_s(minLength=2)), _api(body=_s()), {f"modified {REQ} minLength": "info"}),
+    (_api(response=_s(minLength=1)), _api(response=_s(minLength=2)), {f"modified {RESP} minLength": "info"}),
+    (_api(body=_s(pattern="a")), _api(body=_s(pattern="b")), {f"modified {REQ} pattern": "warning"}),
+    (_api(body=OBJ), _api(body={**OBJ, "additionalProperties": False}),
+     {f"modified {REQ} additionalProperties": "warning"}),
+    (_api(response=OBJ), _api(response={**OBJ, "additionalProperties": False}),
+     {f"modified {RESP} additionalProperties": "info"}),
+    (_api(response=_s()), _api(response=_s(nullable=True)), {f"modified {RESP} nullable": "warning"}),
+    (_api(body=_s()), _api(body=_s(nullable=True)), {f"modified {REQ} nullable": "info"}),
+    (_api(params=[{**_param(False)[0], "schema": _s(enum=["a", "b"])}]),
+     _api(params=[{**_param(False)[0], "schema": _s(enum=["a"])}]),
+     {"modified api:endpoints/POST ~1x/parameters/query/q/schema enum": "breaking"}),
+    (_api(schemas={"S": _s(maxLength=5)}, response=REF), _api(schemas={"S": _s(maxLength=3)}, response=REF),
+     {"modified api:schemas/S maxLength": "info"}),                        # output only
+    (_api(schemas={"S": _s(maxLength=5)}, body=REF, response=REF),
+     _api(schemas={"S": _s(maxLength=3)}, body=REF, response=REF),
+     {"modified api:schemas/S maxLength": "breaking"}),                    # both
+    (_hook(request=_s(enum=["a", "b"])), _hook(request=_s(enum=["a"])), {f"modified {HOOK_REQ} enum": "info"}),
+    (_hook(response=_s(enum=["a", "b"])), _hook(response=_s(enum=["a"])),
+     {f"modified {HOOK_RESP} enum": "breaking"}),
     # webhooks: the API writes the request and reads the subscriber's response
     (_hook(request=OBJ), _hook(request=OBJ2_REQ), {f"added {HOOK_REQ}/properties/b": "info"}),
     (_hook(request=OBJ_REQ), _hook(request=OBJ), {f"modified {HOOK_REQ}/properties/a required": "breaking"}),
@@ -152,11 +187,47 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
      {"modified api:schemas/S type": "breaking"}),
     (_api(schemas={"S": {"type": "string"}}), _api(schemas={"S": {"type": "string", "maxLength": 3}}),
      {"modified api:schemas/S maxLength": "warning"}),
+    (_api(schemas={"S": {"type": "string", "maxLength": 3}}), _api(schemas={"S": {"type": "string"}}),
+     {"modified api:schemas/S maxLength": "warning"}),
     (_api(schemas={"S": {"type": "string"}}), _api(schemas={"S": {"type": "string", "description": "d"}}),
      {"modified api:schemas/S doc": "info"}),
 ])
 def test_builtin_openapi_policy(a: Document, b: Document, expected: dict[str, str]) -> None:
     assert _severities(a, b) == expected
+
+
+def test_callbacks_are_judged_by_direction() -> None:
+    def api(body: dict[str, Any]) -> Document:
+        hook = {"{$request.body#/cb}": {"post": _op(body, None, None, False)}}
+        return _spec(paths={"/x": {"post": {**_op(None, None, None, False), "callbacks": {"cb": hook}}}})
+
+    cb = "api:endpoints/POST ~1x/callbacks/cb/POST {$request.body#~1cb}/request/content/application~1json/schema"
+    assert _severities(api(OBJ), api(OBJ2_REQ)) == {f"added {cb}/properties/b": "info"}    # the API writes it
+    assert _severities(api(OBJ_REQ), api(OBJ)) == {f"modified {cb}/properties/a required": "breaking"}
+
+
+def test_failing_on_new_enum_values_in_responses_takes_one_rule() -> None:
+    a, b = _api(response=_s(enum=["a"])), _api(response=_s(enum=["a", "b"]))
+    strict_readers = Policy.model_validate({"rules": [
+        {"when": {"attr": "enum", "delta": "added", "context": {"@used_in": ["output"]}}, "severity": "breaking"}]})
+    assert _severities(a, b, strict_readers) == {f"modified {RESP} enum": "breaking"}
+
+
+@pytest.mark.parametrize("old, new, deltas", [
+    (["a"], ["a", "b"], {"added"}), (["a", "b"], ["a"], {"removed"}), (["a"], ["b"], {"added", "removed"}),
+    (["a", 1], ["a", 1.0], set()), (None, 3, {"added"}), (3, None, {"removed"}), (3, 5, {"increased"}),
+    (5, 3, {"decreased"}), (1, 1.0, set()), ("a", "b", set()), (None, True, {"added"}),
+    ("string", ["string", "null"], {"added"}),
+])
+def test_delta_says_which_way_a_value_moved(old: Any, new: Any, deltas: set[str]) -> None:
+    change = Change(op="modified", selector="api:x", kind="openapi.schema", attr="v", old=old, new=new)
+    doc = Document.new(Node(kind="ns", name="api", children={"x": Node(kind="openapi.schema", name="x")}))
+    for d in ("added", "removed", "increased", "decreased"):
+        policy = Policy.model_validate({"defaults": False, "rules": [{"when": {"delta": d}, "severity": "breaking"}]})
+        assert (policy.severity(change, doc, doc) == "breaking") is (d in deltas), d
+    added = Change(op="added", selector="api:x", kind="openapi.schema")
+    assert Policy.model_validate({"rules": [{"when": {"delta": "added"}, "severity": "breaking"}]}).severity(
+        added, doc, doc) == "info"
 
 
 def test_user_rules_override_builtins_last_wins() -> None:
@@ -338,8 +409,8 @@ def test_drift_rules_read_both_attr_sides_from_b() -> None:
 # ---------------------------------------------------------------------------
 
 def _verdict(knowhow: list[dict[str, Any]] | None = None, **policy: Any) -> Verdict:
-    a, b = _api(schemas={"S": {"type": "string"}, "T": {"type": "string"}}), \
-        _api(schemas={"S": {"type": "integer"}, "T": {"type": "string", "maxLength": 3}})
+    a, b = _api(schemas={"S": {"type": "string"}, "T": {"type": "string", "pattern": "a"}}), \
+        _api(schemas={"S": {"type": "integer"}, "T": {"type": "string", "pattern": "b"}})
     kh = Knowhow.model_validate({"entries": knowhow or []})
     return judge(diff(a, b), a, b, kh, Policy.model_validate(policy))
 

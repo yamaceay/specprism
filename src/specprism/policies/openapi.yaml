@@ -1,28 +1,41 @@
 # Built-in policy for OpenAPI namespaces.  Last matching rule wins.
 #
-# Shared components (api:schemas/**, ...) may be used by requests and
-# responses alike, so changes there are judged conservatively: anything that
-# breaks either side is breaking.
+# Who writes, who reads: the extractor marks data the API reads (endpoint
+# requests and parameters, webhook and callback responses) and data it
+# writes (endpoint responses, webhook and callback requests and parameters)
+# with the derived attr @used_in (input / output), and every component with
+# the directions of the data that refers to it.  A change where data flows
+# one way only gets that side's rules; anywhere else (a component used both
+# ways, or not at all) it is judged conservatively: anything that breaks
+# either side is breaking.
 version: 1
 rules:
   # Anything that disappears or changes identity breaks somebody.
   - when: {kind: "openapi.*", op: [removed, renamed]}
     severity: breaking
+  # ... except a component: it is only on the wire where something refers to
+  # it, and every such use is diffed where it is (a ref that now points
+  # elsewhere, to a different schema, or is left dangling, is reported there).
+  - match: "*:*/*"
+    when:
+      op: [removed, renamed]
+      kind: [openapi.schema, openapi.parameter, openapi.request, openapi.response,
+             openapi.header, openapi.securityScheme, openapi.example, openapi.link]
+    severity: info
   - when:
       kind: "openapi.*"
       op: modified
-      attr: ["@kind", type, format, ref, $ref, in, style, explode, schema, security,
-             additionalProperties, items]
+      attr: ["@kind", type, format, ref, $ref, in, style, explode, schema, security, items]
     severity: breaking
 
-  # Tighter or looser value constraints: often breaking, depends on direction.
+  # Value constraints: a change in either direction may break somebody.
   - when:
       kind: "openapi.*"
       op: modified
       attr: [enum, const, nullable, requires, pattern, multipleOf, minimum, maximum,
              exclusiveMinimum, exclusiveMaximum, minLength, maxLength, minItems, maxItems,
-             uniqueItems, minProperties, maxProperties, readOnly, writeOnly, deprecated,
-             allowEmptyValue, allowReserved, discriminator.propertyName]
+             uniqueItems, minProperties, maxProperties, additionalProperties, readOnly,
+             writeOnly, deprecated, allowEmptyValue, allowReserved, discriminator.propertyName]
     severity: warning
 
   # New obligations: a required field / parameter / header, or one made required.
@@ -34,61 +47,68 @@ rules:
   - when: {kind: "openapi.*", op: modified, attr: required, attr_old: {required: true}}
     severity: breaking
 
-  # Who writes, who reads.  The API writes endpoint responses and webhook
-  # requests (and their parameters); clients read them.  Clients write endpoint
-  # requests and parameters and webhook responses; the API reads them.
+  # Constraints by direction.  Three shapes: an upper bound (or a flag that
+  # restricts) tightens when it appears or decreases; a lower bound tightens
+  # when it appears or increases; a list of allowed values (or nullable)
+  # tightens when values go.
   #
-  # Written by the API: additions and new guarantees never break readers;
+  # Loosened, in data the API reads: safe.
+  - when:
+      kind: "openapi.*"
+      op: modified
+      attr: &upper [maximum, exclusiveMaximum, maxLength, maxItems, maxProperties, pattern,
+                    uniqueItems, const, additionalProperties]
+      delta: [removed, increased]
+      context: {"@used_in": [input]}
+    severity: info
+  - when:
+      kind: "openapi.*"
+      op: modified
+      attr: &lower [minimum, exclusiveMinimum, minLength, minItems, minProperties]
+      delta: [removed, decreased]
+      context: {"@used_in": [input]}
+    severity: info
+  - when: &loosened-allowed
+      kind: "openapi.*"
+      op: modified
+      attr: &allowed [enum, nullable]
+      delta: added
+      context: {"@used_in": [input]}
+    severity: info
+  # A stated limit narrowed: breaks those who write the data.  (A limit that
+  # appears where there was none stays a warning: the API may have enforced
+  # it all along, and the spec now says so.)
+  - when: {kind: "openapi.*", op: modified, attr: *upper, delta: decreased}
+    severity: breaking
+  - when: {kind: "openapi.*", op: modified, attr: *lower, delta: increased}
+    severity: breaking
+  - when: {kind: "openapi.*", op: modified, attr: *allowed, delta: removed}
+    severity: breaking
+  # Data the API writes may only get tighter.  Readers may not expect new
+  # values, so a loosened constraint there stays a warning (to fail on new
+  # enum values in responses, add a rule: {attr: enum, delta: added,
+  # context: {"@used_in": [output]}} -> breaking).
+  - when: {kind: "openapi.*", op: modified, attr: *upper, delta: [added, decreased],
+           context: {"@used_in": [output]}}
+    severity: info
+  - when: {kind: "openapi.*", op: modified, attr: *lower, delta: [added, increased],
+           context: {"@used_in": [output]}}
+    severity: info
+  - when: {kind: "openapi.*", op: modified, attr: *allowed, delta: removed,
+           context: {"@used_in": [output]}}
+    severity: info
+  - when: {<<: *loosened-allowed, context: {"@used_in": [output]}}
+    severity: warning
+
+  # Additions and new guarantees in data the API writes never break readers;
   # dropping "required" does (kept breaking by the rule above).
-  - match: "*:endpoints/*/responses/**"
-    when: {op: added}
-    severity: info
-  - match: "*:endpoints/*/responses/**"
-    when: {op: modified, attr: required, attr_new: {required: true}}
-    severity: info
-  - match: "*:webhooks/*/request/**"
-    when: {op: added}
-    severity: info
-  - match: "*:webhooks/*/request/**"
-    when: {op: modified, attr: required, attr_new: {required: true}}
-    severity: info
-  - match: "*:webhooks/*/parameters/**"
-    when: {op: added}
-    severity: info
-  - match: "*:webhooks/*/parameters/**"
-    when: {op: modified, attr: required, attr_new: {required: true}}
-    severity: info
-
-  # Written by clients: dropping "required" only loosens what the API accepts.
-  # (New required parts stay breaking, by the rules above.)
-  - match: "*:endpoints/*/request/**"
-    when: {op: modified, attr: required, attr_old: {required: true}}
-    severity: info
-  - match: "*:endpoints/*/parameters/**"
-    when: {op: modified, attr: required, attr_old: {required: true}}
-    severity: info
-  - match: "*:webhooks/*/responses/**"
-    when: {op: modified, attr: required, attr_old: {required: true}}
-    severity: info
-
-  # A component is only on the wire where something refers to it, and every
-  # such use is diffed where it is: a ref that now points elsewhere (to a
-  # different schema), or is left dangling, is reported there.  Removing or
-  # renaming the component itself breaks nobody.
-  - match: "*:*/*"
-    when:
-      op: [removed, renamed]
-      kind: [openapi.schema, openapi.parameter, openapi.request, openapi.response,
-             openapi.header, openapi.securityScheme, openapi.example, openapi.link]
-    severity: info
-
-  # Components: judged by the data that refers to them (@used_in, derived by
-  # the extractor).  Used by both sides, or by neither: the rules above (breaking).
   - when: {kind: "openapi.*", op: added, context: {"@used_in": [output]}}
     severity: info
   - when: {kind: "openapi.*", op: modified, attr: required, attr_new: {required: true},
            context: {"@used_in": [output]}}
     severity: info
+  # Dropping "required" in data the API reads only loosens what it accepts.
+  # (New required parts stay breaking, by the rules above.)
   - when: {kind: "openapi.*", op: modified, attr: required, attr_old: {required: true},
            context: {"@used_in": [input]}}
     severity: info

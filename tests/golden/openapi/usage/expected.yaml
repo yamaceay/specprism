@@ -22,6 +22,9 @@ api:
                       children:
                         request:
                           kind: openapi.request
+                          attrs:
+                            '@used_in':
+                            - output
                           children:
                             content:
                               kind: openapi.group
@@ -35,6 +38,9 @@ api:
                                         ref: api:schemas/Shipment
                         responses:
                           kind: openapi.group
+                          attrs:
+                            '@used_in':
+                            - input
                           children:
                             '200':
                               kind: openapi.response
@@ -42,6 +48,9 @@ api:
                                 doc: ok
             parameters:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 header:
                   kind: openapi.group
@@ -52,6 +61,9 @@ api:
                         ref: api:parameters/Idempotency
             request:
               kind: openapi.request
+              attrs:
+                '@used_in':
+                - input
               children:
                 content:
                   kind: openapi.group
@@ -65,6 +77,9 @@ api:
                             ref: api:schemas/OrderInput
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
               children:
                 '201':
                   kind: openapi.response
@@ -192,6 +207,9 @@ api:
           children:
             request:
               kind: openapi.request
+              attrs:
+                '@used_in':
+                - output
               children:
                 content:
                   kind: openapi.group
@@ -205,6 +223,9 @@ api:
                             ref: api:schemas/PaidEvent
             responses:
               kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
               children:
                 '200':
                   kind: openapi.response

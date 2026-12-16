@@ -5,6 +5,12 @@ while the version is 0.x, minor versions may change formats.
 
 ## Unreleased
 
+### Added
+
+- Policy rules: `when.delta` matches which way a modified value moved
+  (`added` / `removed` values of a list, an attr that appeared or went,
+  `increased` / `decreased` numbers).
+
 ### Changed
 
 - OpenAPI: schema keywords that state their default are dropped when
@@ -18,6 +24,18 @@ while the version is 0.x, minor versions may change formats.
   comparator `target`). A ref re-pointed to a schema that differs only in
   prose (`doc`, `title`; set with `diff.prose`) is not a change; refs inside
   are followed. `strict` still compares names.
+- OpenAPI policy: constraints are judged by direction. A stated limit
+  narrowed (upper bound decreased, lower bound increased, `enum` value or
+  `nullable` removed) is **breaking**, except where only the API writes the
+  data; there, any tightening (new limits too) is **info**. A loosened
+  constraint is **info** where the API reads the data and stays **warning**
+  elsewhere; a newly stated limit stays **warning** where the API reads it.
+  Before, all of them were **warning**, so a removed request `enum` value
+  passed the check.
+- OpenAPI: each operation's `request`, `parameters` and `responses` carry
+  `@used_in` too, and the policy's direction rules use it instead of
+  selector patterns, so callbacks are judged by direction as well.
+  Re-extract stored baselines.
 
 ## 0.3.0 (2026-12-15)
 

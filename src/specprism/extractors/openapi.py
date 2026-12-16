@@ -37,15 +37,17 @@ that cannot be resolved, or that would recurse, is kept as ``attrs["$ref"]``.
 
 Usage
 -----
-Each component reachable from an operation gets the derived attr
-``@used_in``: ``input`` if data the API *reads* refers to it, ``output`` if
-data the API *writes* does, or both.  The API reads endpoint requests and
-parameters and the responses to its webhooks and callbacks; it writes
-endpoint responses and webhook and callback requests and parameters.
-References (``ref`` attrs and ``discriminator.mapping`` values, as pointers
-or bare schema names) are followed through other components.  Policies use
-it (``when.context``) to judge a shared component by the direction its data
-flows; an unused component has none.  Being derived, it is not diffed.
+The derived attr ``@used_in`` says which way data flows: ``input`` for data
+the API *reads*, ``output`` for data it *writes*.  The API reads endpoint
+requests and parameters and the responses to its webhooks and callbacks; it
+writes endpoint responses and webhook and callback requests and parameters.
+Each operation's ``request``, ``parameters`` and ``responses`` carry their
+direction, and each component reachable from them gets the directions of the
+data that refers to it (one or both).  References (``ref`` attrs and
+``discriminator.mapping`` values, as pointers or bare schema names) are
+followed through other components.  Policies use it (``when.context``) to
+judge a change by the direction its data flows; an unused component has
+none.  Being derived, it is not diffed.
 
 Attrs
 -----
@@ -588,10 +590,10 @@ def _mark_usage(api: Node) -> None:
         """*outgoing*: a webhook or callback, where the API sends the request."""
         sent, received = ("output", "input") if outgoing else ("input", "output")
         for name, child in op.children.items():
-            if name in ("request", "parameters"):
-                follow(child, sent)
-            elif name == "responses":
-                follow(child, received)
+            if name in ("request", "parameters", "responses"):
+                direction = received if name == "responses" else sent
+                child.attrs["@used_in"] = [direction]
+                follow(child, direction)
             elif name == "callbacks":
                 for callback in child.children.values():
                     for inner in callback.children.values():

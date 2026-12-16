@@ -104,19 +104,23 @@ def _label(c: Change) -> str:
 
 
 _SPELL = TypeMap(profile="strict")
+SPELL_MAX = 80
 
 
 def _types(c: Change, a: Document | None, b: Document | None) -> str:
     """`` (type: X → Y)`` when *c* makes a node a union or a ref or stops it being one, or adds or
-    removes a union member (spelling the union), else ``""``."""
+    removes a member of a union short enough to spell (``SPELL_MAX``), else ``""``."""
     sel = parse(c.selector)
-    if c.op in ("added", "removed") and len(sel.segments) > 1 and sel.segments[-2] in VARIANTS:
+    member = c.op in ("added", "removed") and len(sel.segments) > 1 and sel.segments[-2] in VARIANTS
+    if member:
         sel = Selector(sel.namespace, sel.segments[:-2])
     elif c.op != "modified" or c.attr not in ("type", "ref") or (c.old is not None and c.new is not None):
         return ""
     na, nb = (doc.resolve(sel) if doc else None for doc in (a, b))
     old, new = (str(_SPELL.spelling(n)) if n is not None else "" for n in (na, nb))
-    return f" (type: {old or '?'} → {new or '?'})" if old != new else ""
+    if old == new or (member and max(len(old), len(new)) > SPELL_MAX):
+        return ""                                    # a long union says less than the member does
+    return f" (type: {old or '?'} → {new or '?'})"
 
 
 def _line(f: Finding, where: str | None = None, a: Document | None = None,

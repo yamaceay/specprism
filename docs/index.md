@@ -34,7 +34,7 @@ removals and type changes, not noise. About 3 seconds per check. See the
 ## Install
 
 ```bash
-uv tool install git+https://github.com/yamaceay/specprism@v0.4.0    # Python 3.11+
+uv tool install git+https://github.com/yamaceay/specprism@v0.4.1    # Python 3.11+
 ```
 
 ## Start here

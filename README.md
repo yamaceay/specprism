@@ -53,7 +53,7 @@ on the wire, while rewrites that mean the same thing (`enum: [x]` as
 Python 3.11 or newer.
 
 ```bash
-uv tool install git+https://github.com/yamaceay/specprism@v0.5.0    # or: pipx install git+https://...
+uv tool install specprism    # or: pipx install specprism
 specprism --help
 ```
 

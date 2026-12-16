@@ -3,7 +3,11 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.5.1 (2026-12-16)
+
+**Upgrading:** nothing to re-extract. specprism is on PyPI now:
+`uv tool install specprism`, and `uvx specprism@0.5.1` in CI (git installs
+still work).
 
 ### Added
 

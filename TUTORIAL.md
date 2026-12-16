@@ -32,7 +32,7 @@ calls a model.
 ## 1. Install
 
 ```bash
-uv tool install git+https://github.com/yamaceay/specprism
+uv tool install specprism
 specprism --help
 ```
 

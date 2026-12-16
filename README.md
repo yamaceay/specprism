@@ -36,6 +36,15 @@ Other code languages (through tree-sitter), protobuf and SQL schemas are
 planned, not yet available. Readers are plugins, so you can add your own:
 see [Architecture and extending](docs/architecture.md#an-extractor).
 
+## Tried on Stripe
+
+On eleven monthly versions of Stripe's 5 MB OpenAPI spec, specprism flags
+every breaking change Stripe documents for its 2026-09-30 release that the
+spec shows (new response enum values are warnings unless you ask otherwise),
+and its breaking findings in the "additive" monthly versions are real
+removals and type changes, not noise. About 3 seconds per check. See the
+[case study](https://yamaceay.github.io/specprism/stripe/).
+
 ## Install
 
 Python 3.11 or newer.

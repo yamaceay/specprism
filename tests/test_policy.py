@@ -574,9 +574,9 @@ def test_reports_spell_the_type_when_a_field_becomes_a_union() -> None:
     md = render("md", judge(diff(a, b), a, b), a, b)
     assert "anyOf/T` · (type: string → T | string)" in md
     assert "(type: string → T | string)" in render("sarif", judge(diff(a, b), a, b), a, b)
-    many = {f"T{i}": OBJ for i in range(12)}                                  # too long to spell
-    wide = _api(schemas=many, response={"anyOf": [{"$ref": f"#/components/schemas/T{i}"} for i in range(11)]})
-    wider = _api(schemas=many, response={"anyOf": [{"$ref": f"#/components/schemas/T{i}"} for i in range(12)]})
+    many = {f"Variant{i}": OBJ for i in range(12)}                            # too long to spell
+    refs = [{"$ref": f"#/components/schemas/Variant{i}"} for i in range(12)]
+    wide, wider = _api(schemas=many, response={"anyOf": refs[:11]}), _api(schemas=many, response={"anyOf": refs})
     assert "(type:" not in render("md", judge(diff(wide, wider), wide, wider), wide, wider)
     c = _api(response={"type": "integer"})
     assert "(type:" not in render("md", judge(diff(a, c), a, c), a, c)        # plain type change

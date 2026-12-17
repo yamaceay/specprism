@@ -3,6 +3,40 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+**Upgrading:** `specprism ai` and the `ai` extra are removed. Use specprism
+from your AI tool instead: `uv tool install 'specprism[mcp]'`, then add
+`specprism mcp` as an MCP server ([docs/mcp.md](docs/mcp.md)). Know-how files
+are unchanged; `provenance: ai-draft` entries still need `reviewed_by`.
+specprism now needs pydantic 2.10 or later.
+
+### Added
+
+- `specprism mcp` (the `mcp` extra): a local, read-only MCP server. Its tools
+  are `check`, `diff`, `show`, `list_nodes`, `validate_knowhow`,
+  `lint_knowhow`, `stale_knowhow`, `test_rules` and `lint_rules`. It also
+  serves the JSON Schemas of the file formats and the selector syntax as
+  resources, and the prompts `explain_changes`, `write_rule` and `review_pr`.
+- `validate_knowhow`: the former draft checks, now usable on any proposed
+  entry, with no model involved. An entry must parse, pass lint, explain a
+  change, take a free id, and quote its text word for word.
+- `specprism.service`: the operations as a typed API, shared by the CLI and
+  the MCP server.
+- A rule file reference may be the YAML text of a rule file itself.
+
+### Changed
+
+- The JSON Schemas of know-how, policy and rule files accept the short forms
+  the files allow: a single value for a list, a `type_map` path, and a
+  collector given by name.
+
+### Removed
+
+- `specprism ai draft-knowhow`, `specprism ai draft-rules`, the `ai` extra and
+  the `specprism.providers` entry-point group
+  ([ADR 0006](docs/adr/0006-ai-integration-through-mcp.md)).
+
 ## 0.5.1 (2026-12-16)
 
 **Upgrading:** nothing to re-extract. specprism is on PyPI now:

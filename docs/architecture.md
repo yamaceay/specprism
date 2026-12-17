@@ -34,7 +34,8 @@ selectors only ([ADR 0001](adr/0001-one-tree-and-plugins.md)).
 
 ```
 src/specprism/
-  cli.py              the `specprism` command (Typer); loads command-group plugins
+  service.py          the operations as a typed API: what the CLI and the MCP server call
+  cli.py              the `specprism` command (Typer), thin over service; loads command-group plugins
   core/
     ir.py             Node, Document, SourceRef: the tree
     selector.py       Selector ("api:schemas/Payment"), patterns ("api:schemas/*")
@@ -59,7 +60,7 @@ src/specprism/
     pyrules/          Python, driven by YAML rules (ast only, never imports code)
   policies/*.yaml     built-in severity rules, one file per extractor
   presets/*.rules.yaml  built-in pyrules rule files (pydantic, dataclasses, typer)
-  ai/                 experimental, optional: drafting with a model (docs/ai.md)
+  mcp/                optional (`mcp` extra): `specprism mcp`, a read-only MCP server (docs/mcp.md)
 tests/                pytest; golden files under tests/golden/
 examples/             runnable examples (see examples/README.md); also used by tests
 docs/                 this site; docs/adr/ holds the decision records
@@ -116,7 +117,6 @@ the exit code.
 | a set of Python rules | a `*.rules.yaml` file | `src/specprism/presets/` (built-in) or any path | `presets/pydantic.rules.yaml` |
 | default severities for a format | a policy YAML | `src/specprism/policies/<extractor>.yaml` | `policies/openapi.yaml` |
 | commands | a **Typer app** | `specprism.cli` | below |
-| a model provider *(experimental)* | a **provider** class | `specprism.providers` | [docs/ai.md](ai.md) |
 
 Entry points are declared in the `pyproject.toml` of the package that
 provides them, so extensions can live in their own packages.
@@ -199,11 +199,15 @@ Rules for extractors:
 
 Any Typer app registered under `specprism.cli` becomes
 `specprism <name> ...`. If importing it raises `ImportError` (a missing
-optional dependency), it is left out. Helpers from `specprism.cli`:
+optional dependency), it is left out; one of specprism's own (`mcp`) stays a
+command that prints how to install its extra. The operations are in
+`specprism.service` (`evaluate`, `diff`, `extract`, `show`, `lint_knowhow`,
+`stale_knowhow`, `lint_rules`, `rule_hits`); they return values and raise
+`ValueError` for bad input. Helpers from `specprism.cli`:
 
 | helper | does |
 |--------|------|
-| `evaluate(specs=, base=, head=, config=, knowhow=, policy=, tuning=, check=)` | load A and B like `diff` / `check` do, diff, judge; returns `verdict`, `a`, `b`, `labels`, `knowhow` |
+| `evaluate(specs=, base=, head=, config=, knowhow=, policy=, tuning=, check=)` | `service.evaluate`: load A and B like `diff` / `check` do, diff, judge; returns `verdict`, `a`, `b`, `labels`, `knowhow` |
 | `write(text, output)` | print, or write to a file |
 | `errors` | decorator: expected failures print `error: ...` and exit 2 |
 | `show_hits(title, hits, limit)` | print pyrules matches |

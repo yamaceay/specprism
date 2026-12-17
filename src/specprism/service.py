@@ -1,0 +1,271 @@
+"""
+service.py  -  specprism's operations as a typed API: what the CLI and the MCP server call.
+
+Inputs are the CLI's: spec files (an implicit project with one OpenAPI source
+in namespace ``api``), or a project file (default ``./specprism.yaml``) plus
+revisions.  A revision is a git revision, a directory or a stored baseline
+(the output of ``extract``); ``None`` is the working tree.  Relative paths
+are relative to the current directory.
+
+The functions return values and raise one of :data:`ERRORS` for bad input,
+with a message meant for people (:func:`message`).  They never print or exit;
+warnings go through :mod:`warnings`.  ``check`` is :func:`evaluate` with
+``check=True``.
+"""
+
+from __future__ import annotations
+
+import warnings
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, TypeGuard
+
+import yaml
+
+from .core.compare import DiffRule, RenameSettings
+from .core.config import FILENAME, Project, Source
+from .core.diff import Change
+from .core.diff import diff as structural_diff
+from .core.gitio import Files, classify, files_at
+from .core.ir import Document, Node
+from .core.knowhow import Issue, Knowhow, KnownChange, drift, entry_ids, lint, stale
+from .core.policy import Policy, Verdict, judge
+from .core.serialize import read
+from .extractors import build, fingerprint
+from .extractors.pyrules import Hit, corpus, hits
+from .extractors.pyrules.model import RuleFile
+from .extractors.pyrules.model import lint as rules_lint_warnings
+
+ERRORS = (ValueError, OSError, SyntaxError, yaml.YAMLError)
+
+
+def message(e: Exception) -> str:
+    """The error text without pydantic's documentation links."""
+    return "\n".join(line for line in str(e).splitlines()
+                     if not line.strip().startswith("For further information"))
+
+
+@dataclass(frozen=True)
+class Tuning:
+    """Command-line switches, layered on the project as extra rules (last rule wins)."""
+
+    ignore_attr: tuple[str, ...] = ()
+    expand_refs: bool = False
+    flatten_allof: bool = False
+    detect_renames: bool = False
+
+    def apply(self, project: Project) -> Project:
+        canon = {k: True for k in ("expand_refs", "flatten_allof") if getattr(self, k)}
+        sources = [
+            Source(**{**s.model_dump(), "rules": [*s.options.get("rules", []), {"match": "**", **canon}]})
+            if canon and s.extractor == "openapi" else s
+            for s in project.sources
+        ]
+        diff = project.diff.ignoring(*self.ignore_attr)
+        if self.detect_renames:
+            diff = diff.with_rules(DiffRule(match="**", renames=RenameSettings()))
+        return project.model_copy(update={"sources": sources, "diff": diff})
+
+
+# ---------------------------------------------------------------------------
+# Loading
+# ---------------------------------------------------------------------------
+
+def project(config: Path | None, *, required: bool) -> Project | None:
+    path = config or Path(FILENAME)
+    if config or path.exists():
+        return Project.load(path)
+    if required:
+        raise ValueError(f"no {FILENAME} here: pass spec files, or --config")
+    return None
+
+
+def implicit(spec: Path) -> Project:
+    """The project behind a bare spec file: one OpenAPI source in namespace ``api``."""
+    return Project(sources=[Source(namespace="api", extractor="openapi", path=str(spec))])
+
+
+def _baseline(project: Project, path: Path) -> tuple[Document, dict[str, Any]]:
+    doc, header = read(path.read_text(encoding="utf-8"))
+    if (fp := header.get("fingerprint")) is None:
+        warnings.warn(f"{path} has no fingerprint: cannot tell whether it matches the source settings",
+                      stacklevel=2)
+    elif fp != fingerprint(project):
+        raise ValueError(f"{path} was extracted with other source settings: re-extract it with "
+                         f"'specprism extract -o {path}' (and the same switches)")
+    return doc, header
+
+
+def load(project: Project, rev: str | None) -> Document:
+    """The document of *project* at *rev*."""
+    if _is_baseline(project, rev):
+        return _baseline(project, Path(rev))[0]
+    return build(project, files_at(project.root, rev))
+
+
+def _is_baseline(project: Project, rev: str | None) -> TypeGuard[str]:
+    return classify(project.root, rev) == "file"
+
+
+def single(spec: Path | None, config: Path | None, rev: str | None, tuning: Tuning = Tuning()) -> Project:
+    """The project for one revision: a spec file's, or the project file's."""
+    if spec and rev:
+        raise ValueError("--rev needs a project, not a spec file")
+    found = implicit(spec) if spec else project(config, required=True)
+    assert found is not None
+    return tuning.apply(found)
+
+
+@dataclass(frozen=True)
+class Pair:
+    a: Document
+    b: Document
+    labels: tuple[str, str]
+    project: Project                     # whose settings apply
+
+
+def pair(specs: list[Path] | None, base: str | None, head: str | None, config: Path | None,
+         tuning: Tuning = Tuning(), *, single: bool = False) -> Pair:
+    """A and B, their labels, and the project whose settings apply.
+
+    With *single*, one spec file or a missing ``base`` gives A = B.
+    """
+    if specs:
+        if len(specs) not in ((1, 2) if single else (2,)) or base or head:
+            raise ValueError(f"pass {'one or ' * single}two spec files, or --base/--head with a project")
+        projects = [tuning.apply(implicit(s)) for s in specs]
+        docs = [load(p, None) for p in projects]
+        return Pair(docs[0], docs[-1], (str(specs[0]), str(specs[-1])), projects[-1])
+    found = project(config, required=True)
+    assert found is not None
+    if base is None and not single:
+        raise ValueError("--base is required with a project")
+    found = tuning.apply(found)
+    b, label = load(found, head), head or "working tree"
+    return Pair(b if base is None else load(found, base), b, (base or label, label), found)
+
+
+def _knowhow_paths(paths: list[Path] | None, project: Project | None) -> list[Path]:
+    return paths or ([project.path(project.knowhow)] if project and project.knowhow else [])  # type: ignore[list-item]
+
+
+def load_knowhow(paths: list[Path] | None, project: Project | None) -> Knowhow:
+    """The know-how files given, else the project's."""
+    return Knowhow.load(*found) if (found := _knowhow_paths(paths, project)) else Knowhow()
+
+
+def _ids(paths: list[Path] | None, project: Project, files: Files) -> set[str]:
+    """Ids of the know-how entries in *files* (a revision of the project)."""
+    rels = []
+    for p in _knowhow_paths(paths, project):
+        try:
+            rels.append(p.resolve().relative_to(project.root).as_posix())
+        except ValueError:
+            continue                                  # outside the project: not versioned with it
+    if not rels:
+        return set()
+    found = [f for f in files.paths() for r in rels
+             if f == r or (f.startswith(f"{r}/") and f.endswith(".knowhow.yaml"))]
+    return {i for f in found for i in entry_ids(files.read(f))}
+
+
+def _active(kh: Knowhow, paths: list[Path] | None, project: Project, base: str | None) -> Knowhow:
+    """*kh* without the ``scope: new`` entries the base revision already has."""
+    if base is None:
+        return kh
+    if _is_baseline(project, base):
+        old = set(_baseline(project, Path(base))[1].get("knowhow", []))
+    else:
+        old = _ids(paths, project, files_at(project.root, base))
+    return kh.active(old)
+
+
+# ---------------------------------------------------------------------------
+# Operations
+# ---------------------------------------------------------------------------
+
+def extract(spec: Path | None = None, config: Path | None = None, rev: str | None = None,
+            tuning: Tuning = Tuning()) -> tuple[Document, dict[str, Any]]:
+    """The canonical tree, and the header that makes it a stored baseline."""
+    found = single(spec, config, rev, tuning)
+    header: dict[str, Any] = {"fingerprint": fingerprint(found)}
+    if not _is_baseline(found, rev) and (ids := _ids(None, found, files_at(found.root, rev))):
+        header["knowhow"] = sorted(ids)
+    return load(found, rev), header
+
+
+def show(selector: str, spec: Path | None = None, config: Path | None = None, rev: str | None = None,
+         tuning: Tuning = Tuning()) -> Node:
+    """The node at *selector*, following refs (:meth:`Document.resolve`)."""
+    node = load(single(spec, config, rev, tuning), rev).resolve(selector)
+    if node is None:
+        raise ValueError(f"{selector}: no such node")
+    return node
+
+
+def diff(specs: list[Path] | None = None, base: str | None = None, head: str | None = None,
+         config: Path | None = None, tuning: Tuning = Tuning()) -> list[Change]:
+    """The structural changes from A to B: no know-how, no policy."""
+    p = pair(specs, base, head, config, tuning)
+    return structural_diff(p.a, p.b, p.project.diff.resolve())
+
+
+@dataclass(frozen=True)
+class Judged:
+    verdict: Verdict
+    a: Document
+    b: Document
+    labels: tuple[str, str]
+    knowhow: Knowhow                     # the entries that applied
+
+
+def evaluate(specs: list[Path] | None = None, base: str | None = None, head: str | None = None,
+             config: Path | None = None, knowhow: list[Path] | None = None, policy: Path | None = None,
+             tuning: Tuning = Tuning(), *, check: bool = False) -> Judged:
+    """Diff A and B (plus drift with *check*) and judge the changes with know-how and policy.
+
+    With *check*, one spec file or a missing *base* checks one revision."""
+    p = pair(specs, base, head, config, tuning, single=check)
+    kh = _active(load_knowhow(knowhow, p.project), knowhow, p.project, base)
+    options = p.project.diff.resolve()
+    changes = structural_diff(p.a, p.b, options) + (drift(kh, p.b, options) if check else [])
+    verdict = judge(changes, p.a, p.b, kh, Policy.load(policy or p.project.path(p.project.policy)))
+    return Judged(verdict, p.a, p.b, p.labels, kh)
+
+
+def lint_knowhow(paths: list[Path] | None = None, specs: list[Path] | None = None, config: Path | None = None,
+                 base: str | None = None, head: str | None = None, *, ci: bool = False) -> list[Issue]:
+    """Check ids and provenance, and that literal selectors exist in *specs* or the revisions."""
+    found = None if specs else project(config, required=False)
+    revs = [r for r in (base, head) if r] or [None]
+    docs = [load(implicit(s), None) for s in specs or ()] or [load(found, r) for r in revs if found]
+    return lint(load_knowhow(paths, found), docs, ci=ci)
+
+
+def stale_knowhow(specs: list[Path] | None = None, base: str | None = None, head: str | None = None,
+                  config: Path | None = None, paths: list[Path] | None = None,
+                  tuning: Tuning = Tuning()) -> list[KnownChange]:
+    """``known_change`` entries that explain nothing between A and B."""
+    p = pair(specs, base, head, config, tuning)
+    kh = _active(load_knowhow(paths, p.project), paths, p.project, base)
+    return stale(kh, structural_diff(p.a, p.b, p.project.diff.resolve()), p.a, p.b)
+
+
+def lint_rules(refs: list[str], root: Path = Path()) -> list[Issue]:
+    """Errors per rule file (see :meth:`RuleFile.load`), or, if there are none, warnings about them together."""
+    issues = []
+    for ref in refs:
+        try:
+            RuleFile.load([ref], root)
+        except ValueError as e:
+            issues.append(Issue("error", ref, message(e)))
+    if issues:
+        return issues
+    return [Issue("warning", ", ".join(refs), w) for w in rules_lint_warnings(RuleFile.load(refs, root))]
+
+
+def rule_hits(refs: list[str], root: Path = Path(), include: list[str] | None = None,
+               exclude: list[str] | None = None, roots: list[str] | None = None) -> list[Hit]:
+    """What the rules match in the Python files under *root*, in rule then source order."""
+    rules = RuleFile.load(refs, root)
+    return list(hits(rules, corpus(files_at(root, None), include or [], exclude or [], roots or ["src"])))

@@ -12,13 +12,13 @@ You need Python 3.11+, git and [uv](https://docs.astral.sh/uv/).
 ```bash
 git clone https://github.com/yamaceay/specprism && cd specprism
 uv sync                          # the package and the dev tools
-uv run pytest                    # all tests (the experimental AI tests skip)
+uv run pytest                    # all tests (the MCP tests skip without the extra)
 uv run ruff check src tests      # lint
 uv run mkdocs serve              # the docs site at http://127.0.0.1:8000
 ```
 
-The experimental AI layer needs `uv sync --extra ai` to be tested; its tests
-use a fake model and never call the network.
+MCP tests need `uv sync --extra mcp`; they skip otherwise. They run the
+server in process, plus once over stdio.
 
 ## Where to start
 
@@ -44,8 +44,9 @@ use a fake model and never call the network.
   things are "the same", make it a profile or rule option and keep today's
   behaviour as the default ([ADR 0002](docs/adr/0002-configurable-sameness.md)).
 - **The core stays offline and model-free.** Nothing under `core/`,
-  `extractors/` or `cli.py` imports `specprism.ai`
-  ([ADR 0004](docs/adr/0004-ai-drafting-is-an-experimental-extra.md)).
+  `extractors/`, `service.py` or `cli.py` imports `specprism.mcp`, and no
+  part of specprism calls a model
+  ([ADR 0006](docs/adr/0006-ai-integration-through-mcp.md)).
 - **Errors say where.** Configuration and parse errors are `ValueError`s with
   the file (and line); the CLI reports them with exit code 2.
 

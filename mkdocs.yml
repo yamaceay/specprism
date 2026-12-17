@@ -37,6 +37,7 @@ nav:
   - Examples: examples.md
   - Tutorial: tutorial.md
   - CI: ci.md
+  - Use it from your AI tool: mcp.md
   - Case studies:
       - case-studies/index.md
       - Stripe: case-studies/stripe.md
@@ -49,7 +50,6 @@ nav:
       - adr/0003-know-how-lifecycle.md
       - adr/0004-ai-drafting-is-an-experimental-extra.md
       - adr/0005-derived-attrs.md
+      - adr/0006-ai-integration-through-mcp.md
   - Contributing: contributing.md
   - Releasing: releasing.md
-  - Experimental:
-      - Drafting with a model: ai.md

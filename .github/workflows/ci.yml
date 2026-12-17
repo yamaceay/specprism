@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    name: tests (Python ${{ matrix.python }}${{ matrix.extra && ', ai extra' || '' }})
+    name: tests (Python ${{ matrix.python }}${{ matrix.extra && ', mcp extra' || '' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -20,7 +20,7 @@ jobs:
         extra: [false]
         include:
           - python: "3.12"
-            extra: true              # the experimental AI layer, with a fake model (no network)
+            extra: true              # the MCP server, in process and over stdio
     steps:
       - uses: actions/checkout@v7
 
@@ -29,7 +29,7 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Install
-        run: uv sync --locked ${{ matrix.extra && '--extra ai' || '' }}
+        run: uv sync --locked ${{ matrix.extra && '--extra mcp' || '' }}
 
       - name: Tests
         run: uv run pytest

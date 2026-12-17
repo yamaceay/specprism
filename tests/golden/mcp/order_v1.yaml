@@ -1,0 +1,14 @@
+# order_v1 -> order_v2: Order.payment re-pointed from Card to CardV2, which has one more field
+openapi: 3.1.0
+info: {title: t, version: "1"}
+paths: {}
+components:
+  schemas:
+    Order:
+      type: object
+      properties:
+        payment: {$ref: "#/components/schemas/Card"}
+    Card:
+      type: object
+      properties:
+        number: {type: string}

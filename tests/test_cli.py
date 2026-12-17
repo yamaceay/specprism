@@ -237,3 +237,23 @@ def test_init_writes_a_valid_project(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 def test_version() -> None:
     assert run("--version").startswith("specprism 0.")
+
+
+def test_a_command_group_of_ours_without_its_extra_says_how_to_install_it(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    from importlib.metadata import EntryPoint
+
+    from specprism import cli
+
+    missing = EntryPoint("mcp", "specprism.not_installed:app", cli.PLUGINS)          # load() raises ImportError
+    foreign = EntryPoint("other", "elsewhere.not_installed:app", cli.PLUGINS)
+    monkeypatch.setattr(cli, "entry_points", lambda group: [missing, foreign])
+    monkeypatch.setattr(app, "registered_commands", list(app.registered_commands))
+    for args, code in ((["mcp", "--root", "x"], 2), (["other"], 2), (["--help"], 0)):
+        monkeypatch.setattr("sys.argv", ["specprism", *args])
+        with pytest.raises(SystemExit) as exit:
+            cli.main()
+        assert exit.value.code == code
+    out = capsys.readouterr()
+    assert "error: install with: uv tool install 'specprism[mcp]'" in out.err
+    assert "No such command 'other'" in out.err and "mcp" in out.out

@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.6.0 (2026-12-17)
 
 **Upgrading:** `specprism ai` and the `ai` extra are removed. Use specprism
 from your AI tool instead: `uv tool install 'specprism[mcp]'`, then add

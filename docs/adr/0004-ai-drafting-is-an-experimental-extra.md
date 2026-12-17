@@ -1,6 +1,6 @@
 # 0004. AI drafting is an experimental, opt-in extra outside the core
 
-**Status:** accepted (v2); the feature is **experimental**
+**Status:** superseded by [0006](0006-ai-integration-through-mcp.md) (0.6.0 removed `specprism ai`)
 
 ## Context
 

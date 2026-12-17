@@ -134,6 +134,7 @@ configuration error.
 | [Tutorial](https://github.com/yamaceay/specprism/blob/master/TUTORIAL.md) | every feature: projects, selectors, extractors, diff settings, know-how, drift, policy, reports, Python API |
 | [Examples](https://github.com/yamaceay/specprism/blob/master/examples/README.md) | runnable examples |
 | [CI](https://github.com/yamaceay/specprism/blob/master/docs/ci.md) | GitHub Actions setup |
+| [MCP](https://github.com/yamaceay/specprism/blob/master/docs/mcp.md) | use it from your AI tool |
 | [Architecture and extending](https://github.com/yamaceay/specprism/blob/master/docs/architecture.md) | how it works inside; how to add an extractor or commands |
 | [Decision records](https://github.com/yamaceay/specprism/blob/master/docs/adr/README.md) | why it is built this way |
 | [Contributing](https://github.com/yamaceay/specprism/blob/master/CONTRIBUTING.md) | setup, tests, style, pull requests |
@@ -145,6 +146,5 @@ specprism is young (0.x): the tree, selectors and file formats are settling,
 and may still change between minor versions. Code support is Python only
 for now (see "What it reads today"). Feedback and issues are welcome.
 
-*Experimental:* an optional extra can draft know-how entries and Python
-rules with a language model, checked before anything is kept; nothing above
-needs it. See [docs/ai.md](https://github.com/yamaceay/specprism/blob/master/docs/ai.md).
+Use it from your AI tool: `specprism mcp` is an MCP server (read-only, local).
+See [docs/mcp.md](https://github.com/yamaceay/specprism/blob/master/docs/mcp.md).

@@ -95,7 +95,7 @@ class Equivalence(_Entry):
     map: dict[str, str] = {}                # child path under b: child path under a
     pair_by: list[str] = []
     compare: list[str] = []
-    type_map: Annotated[TypeMap, BeforeValidator(_type_map)] = TypeMap()
+    type_map: Annotated[TypeMap, BeforeValidator(_type_map, json_schema_input_type=str | TypeMap)] = TypeMap()
     require: list[Literal["a", "b"]] | None = None
     reason: str = ""
 

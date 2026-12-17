@@ -350,9 +350,13 @@ specprism knowhow stale --base v1.4.0 --head v1.5.0   # known_change entries tha
 specprism knowhow migrate old.knowhow.yaml --a v1.yaml --b v2.yaml -o new.knowhow.yaml
 ```
 
-Nothing here calls a model. Drafting entries with one is a separate,
-experimental, opt-in extra (`pip install 'specprism[ai]'`, then `specprism ai ...`): see
-[Drafting with a model](docs/ai.md).
+Nothing here calls a model. To have your AI tool draft entries, add
+`specprism mcp` to it as an MCP server and use its `explain_changes` prompt.
+The agent runs `check`, reads the texts you point it to (PR description,
+ADRs), and drafts entries marked `provenance: {source: ai-draft, ...}` and
+`scope: new`. It checks them with the `validate_knowhow` tool, which is
+model-free, and shows them to you before saving. You review each one and set
+`reviewed_by`. See [Use it from your AI tool](docs/mcp.md).
 
 `migrate` converts v2 files (dotted paths, `variants[i]`) to v3 selectors;
 with `--a` / `--b` it resolves variant indices and follows refs into the
@@ -544,3 +548,8 @@ print(verdict.ok, [f.change.selector for f in verdict.failing])
 
 `knowhow.drift(kh, doc)` returns the drift findings of one document; pass
 them to `judge` together with (or instead of) the diff.
+
+`specprism.service` is what the CLI and the MCP server call: the commands as
+functions that take the CLI's inputs (spec files, or a project and revisions)
+and return values. `service.evaluate(base="origin/main", check=True).verdict`
+is `specprism check --base origin/main` without the printing.

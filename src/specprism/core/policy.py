@@ -76,10 +76,10 @@ def _listify(v: object) -> object:
     return [v] if isinstance(v, str) else v
 
 
-Many = Annotated[list[str], BeforeValidator(_listify)]
-ManyOps = Annotated[list[Op], BeforeValidator(_listify)]
+Many = Annotated[list[str], BeforeValidator(_listify, json_schema_input_type=str | list[str])]
+ManyOps = Annotated[list[Op], BeforeValidator(_listify, json_schema_input_type=Op | list[Op])]
 Delta = Literal["added", "removed", "increased", "decreased"]
-ManyDeltas = Annotated[list[Delta], BeforeValidator(_listify)]
+ManyDeltas = Annotated[list[Delta], BeforeValidator(_listify, json_schema_input_type=Delta | list[Delta])]
 
 
 class When(BaseModel):

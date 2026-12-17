@@ -98,7 +98,7 @@ def _listify(v: object) -> object:
     return [v] if isinstance(v, str) else v
 
 
-Names = Annotated[list[str], BeforeValidator(_listify)]
+Names = Annotated[list[str], BeforeValidator(_listify, json_schema_input_type=str | list[str])]
 
 
 class Match(BaseModel):
@@ -133,16 +133,6 @@ class Collect(BaseModel):
     collector: str
     names: list[str] = []
 
-    @model_validator(mode="before")
-    @classmethod
-    def _parse(cls, v: Any) -> Any:
-        if isinstance(v, str):
-            return {"collector": v}
-        if isinstance(v, dict) and len(v) == 1 and "collector" not in v:
-            (name, args), = v.items()
-            return {"collector": name, "names": _listify(args)}
-        return v
-
     @model_validator(mode="after")
     def _check(self) -> Collect:
         if self.collector not in COLLECTORS:
@@ -153,6 +143,20 @@ class Collect(BaseModel):
         return self
 
 
+def _collect(v: Any) -> Any:
+    """``public_methods`` or ``{decorated_methods: [names]}`` as a :class:`Collect`."""
+    if isinstance(v, str):
+        return {"collector": v}
+    if isinstance(v, dict) and len(v) == 1 and "collector" not in v:
+        (name, args), = v.items()
+        return {"collector": name, "names": _listify(args)}
+    return v
+
+
+CollectSpec = Annotated[Collect, BeforeValidator(
+    _collect, json_schema_input_type=str | dict[str, str | list[str]] | Collect)]
+
+
 class Rule(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -161,7 +165,7 @@ class Rule(BaseModel):
     match: Match
     name: str = "{qualname}"
     attrs: dict[str, str] = {}
-    collect: dict[str, Collect] = {}
+    collect: dict[str, CollectSpec] = {}
 
     @model_validator(mode="after")
     def _check(self) -> Rule:
@@ -197,17 +201,20 @@ class RuleFile(BaseModel):
 
     @classmethod
     def load(cls, refs: list[str], root: Path) -> RuleFile:
-        """Merge rule files; ``preset:<name>`` is a packaged preset, anything else a path under *root*."""
+        """Merge rule files: ``preset:<name>`` is a packaged preset, a text with a line break is the
+        YAML of a rule file itself, anything else a path under *root*."""
         rules: list[Rule] = []
         for ref in refs:
-            path = (files("specprism.presets") / f"{ref[7:]}.rules.yaml" if ref.startswith("preset:")
-                    else root / ref)
+            label = "rules" if "\n" in ref else ref
             try:
-                rules += cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {}).rules
+                text = ref if "\n" in ref else (
+                    files("specprism.presets") / f"{ref[7:]}.rules.yaml" if ref.startswith("preset:")
+                    else root / ref).read_text(encoding="utf-8")
+                rules += cls.model_validate(yaml.safe_load(text) or {}).rules
             except FileNotFoundError:
                 raise ValueError(f"rule file {ref!r} not found") from None
             except ValueError as e:
-                raise ValueError(f"{ref}: {e}") from e
+                raise ValueError(f"{label}: {e}") from e
         return cls(rules=rules)
 
 

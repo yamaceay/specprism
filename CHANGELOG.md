@@ -207,8 +207,8 @@ On Stripe's monthly API versions of 2026, breaking findings drop from 83 to 31.
 
 ## 0.2.0 (2026-12-14)
 
-A rewrite around one canonical tree; see the [README](README.md) and the
-[Tutorial](TUTORIAL.md).
+A rewrite around one canonical tree; see the [README](https://yamaceay.github.io/specprism/) and the
+[Tutorial](https://yamaceay.github.io/specprism/tutorial/).
 
 ### Added
 

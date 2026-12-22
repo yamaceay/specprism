@@ -56,5 +56,6 @@ nav:
           - 0005 Derived attrs: adr/0005-derived-attrs.md
           - 0006 AI through MCP: adr/0006-ai-integration-through-mcp.md
   - Project:
+      - Changelog: changelog.md
       - Contributing: contributing.md
       - Releasing: releasing.md

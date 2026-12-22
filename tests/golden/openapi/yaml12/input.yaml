@@ -1,0 +1,28 @@
+# YAML 1.2 core schema (OpenAPI 3): only true/false are booleans; dates, =, 1:20 stay text.
+openapi: 3.1.0
+info: {title: yaml12, version: "1"}
+paths: {}
+components:
+  schemas:
+    Answer:
+      type: string
+      enum: [Y, N, on, off, yes, no]
+    Op:
+      type: string
+      enum: [=, ">", "<"]
+    Day:
+      type: string
+      example: 2021-13-45
+      default: 2021-01-01
+    Clock:
+      type: string
+      example: 1:20
+    Octal:
+      type: integer
+      enum: [017, 0o17, 0x1F]
+    Flags:
+      type: object
+      properties:
+        no: {type: boolean, default: false}
+        on: {type: boolean, default: TRUE}
+      example: [{1: one, no: n}]          # mixed key types (JSON needs strings to sort)

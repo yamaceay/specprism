@@ -307,6 +307,31 @@ def test_load_json_and_reject_non_openapi(tmp_path: Path) -> None:
 
 
 
+def test_syntax_errors_name_the_file_line_and_column(tmp_path: Path) -> None:
+    (tmp_path / "bad.yaml").write_text("openapi: 3.1.0\npaths: [1\ninfo: {}\n")
+    with pytest.raises(ValueError, match=r"bad\.yaml:3:5: .*expected ',' or '\]'"):
+        load_spec(tmp_path / "bad.yaml")
+    (tmp_path / "bad.json").write_text('{"openapi": "3.1.0"\n "info": {}}')
+    with pytest.raises(ValueError, match=r"bad\.json:2:2: Expecting ',' delimiter"):
+        load_spec(tmp_path / "bad.json")
+
+
+def test_c1_control_characters_are_replaced_with_a_warning(tmp_path: Path) -> None:
+    (tmp_path / "c1.yaml").write_text("openapi: 3.1.0\ninfo:\n  title: t\n  description: caf\x83 \x9d\n")
+    with pytest.warns(UserWarning, match=r"c1\.yaml:4: control characters replaced with U\+FFFD \(2 in all\)"):
+        spec = load_spec(tmp_path / "c1.yaml")
+    assert spec["info"]["description"] == "caf\ufffd \ufffd"
+
+
+def test_yaml_is_read_with_libyaml_when_installed_and_pyyaml_when_it_refuses(tmp_path: Path) -> None:
+    from specprism.extractors.openapi import _LOADERS
+
+    assert [b.__mro__[1] for b in _LOADERS] == list(dict.fromkeys(
+        (getattr(yaml, "CSafeLoader", yaml.SafeLoader), yaml.SafeLoader)))
+    (tmp_path / "tab.yaml").write_text("openapi: 3.1.0\ninfo:\n  title: t\n  description: |-\n    a\n    \t\n    b\n")
+    assert load_spec(tmp_path / "tab.yaml")["info"]["description"] == "a\n\t\nb"
+
+
 def test_info_keys_never_collide_with_top_level_keys() -> None:
     api = extract({"openapi": "3.1.0", "x-team": "top",
                    "info": {"title": "t", "version": "1", "description": "d", "x-team": "info",

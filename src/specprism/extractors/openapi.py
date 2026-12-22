@@ -27,6 +27,10 @@ Layout (namespace ``api`` by default; ``kind`` on the right)::
 
 Grouping nodes have kind ``openapi.group``; empty groups are omitted.
 
+YAML is read with the YAML 1.2 core schema, as OpenAPI 3 asks: only ``true``
+and ``false`` are booleans (``Y``, ``no``, ``off`` stay strings), and
+date-like values stay strings.  libyaml is used when PyYAML has it.
+
 References
 ----------
 A ``$ref`` to ``#/components/<type>/<name>`` (types above) becomes
@@ -108,6 +112,8 @@ Not recorded: path-item ``summary`` / ``description`` / ``servers`` and
 from __future__ import annotations
 
 import json
+import re
+import warnings
 from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from functools import partial
@@ -219,29 +225,86 @@ class _Located(dict[str, Any]):
     line = 0
 
 
-class _Loader(yaml.SafeLoader):
-    pass
+_CORE = [  # tag, pattern, first characters (YAML 1.2 core schema)
+    ("bool", r"true|True|TRUE|false|False|FALSE", "tTfF"),
+    ("int", r"[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+", "-+0123456789"),
+    ("float", r"[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN)",
+     "-+0123456789."),
+    ("null", r"~|null|Null|NULL|", ["~", "n", "N", ""]),
+]
 
 
-def _construct_located(loader: _Loader, node: yaml.MappingNode) -> Iterator[_Located]:
+def _construct_int(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> int:
+    text = loader.construct_scalar(node)
+    return int(text, 0) if text[:2] in ("0o", "0x") else int(text)
+
+
+def _construct_located(loader: yaml.SafeLoader, node: yaml.MappingNode) -> Iterator[_Located]:
     data = _Located()
     data.line = node.start_mark.line + 1
     yield data
     data.update(loader.construct_mapping(node))
 
 
-_Loader.add_constructor("tag:yaml.org,2002:map", _construct_located)
+def _loader(base: type) -> type:
+    """*base* (a safe loader) with the YAML 1.2 core schema, which OpenAPI 3 asks for.
+
+    Only ``true`` / ``false`` (any case style) are booleans, so ``Y``, ``no`` or
+    ``off`` stay strings; ``017`` is seventeen and ``0o17`` octal; date-like
+    values, ``1:20`` and ``=`` are strings.  Mappings remember their line."""
+    loader = type(f"Core{base.__name__}", (base,), {"yaml_implicit_resolvers": {}})
+    for tag, rx, first in _CORE:
+        loader.add_implicit_resolver(f"tag:yaml.org,2002:{tag}", re.compile(f"^(?:{rx})$"), list(first))
+    loader.add_implicit_resolver("tag:yaml.org,2002:merge", re.compile("^(?:<<)$"), ["<"])
+    loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
+    loader.add_constructor("tag:yaml.org,2002:map", _construct_located)
+    for tag in ("timestamp", "value"):                     # explicitly tagged: keep the text
+        loader.add_constructor(f"tag:yaml.org,2002:{tag}", yaml.SafeLoader.construct_scalar)
+    return loader
+
+
+# libyaml when installed, several times faster; it rejects a few things PyYAML reads (a tab
+# on a blank line of a block scalar), so those specs are read again by PyYAML.
+_LOADERS = [_loader(base) for base in dict.fromkeys((getattr(yaml, "CSafeLoader", yaml.SafeLoader), yaml.SafeLoader))]
+
+_C1 = re.compile("[\x80-\x84\x86-\x9f]")                  # not printable in YAML (NEL is)
 
 
 def parse_spec(text: str, name: str = "<spec>") -> dict[str, Any]:
     """Parse JSON or YAML text; reject anything that is not OpenAPI 3.x.
 
     YAML mappings remember their line, which becomes each node's ``source``.
+    C1 control characters, usually an encoding slip inside a description, are
+    replaced with U+FFFD (with a warning).  Syntax errors name ``file:line:column``.
     """
-    data = json.loads(text) if name.lower().endswith(".json") else yaml.load(text, _Loader)
+    try:
+        if name.lower().endswith(".json"):
+            data = json.loads(text)
+        else:
+            if found := _C1.search(text):
+                line = text.count("\n", 0, found.start()) + 1
+                warnings.warn(f"{name}:{line}: control characters replaced with U+FFFD "
+                              f"({len(_C1.findall(text))} in all)", stacklevel=2)
+                text = _C1.sub("\ufffd", text)
+            data = _load_yaml(text)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{name}:{e.lineno}:{e.colno}: {e.msg}") from None
+    except yaml.MarkedYAMLError as e:
+        mark = e.problem_mark or e.context_mark
+        where = f":{mark.line + 1}:{mark.column + 1}" if mark else ""
+        raise ValueError(f"{name}{where}: {e.problem or e.context}") from None
     if not isinstance(data, dict) or not str(data.get("openapi", "")).startswith("3."):
         raise ValueError(f"{name}: not an OpenAPI 3.x document")
     return data
+
+
+def _load_yaml(text: str) -> Any:
+    for loader in _LOADERS[:-1]:
+        try:
+            return yaml.load(text, loader)
+        except yaml.MarkedYAMLError:
+            pass
+    return yaml.load(text, _LOADERS[-1])
 
 
 def load_spec(path: str | Path) -> dict[str, Any]:
@@ -491,7 +554,7 @@ class _Extractor:
                         v = sorted(v, key=str)
                     out[key] = list(v)
                 case dict() | list():
-                    out[key] = json.dumps(v, sort_keys=True, ensure_ascii=False, default=str)
+                    out[key] = json.dumps(_str_keys(v), sort_keys=True, ensure_ascii=False, default=str)
                 case _:
                     out[key] = _scalar(v)
 
@@ -645,6 +708,13 @@ def _is_default(key: str, v: Any) -> bool:
     if key in ANY_BY_DEFAULT:
         return v is True or (isinstance(v, dict) and not v)
     return key in ZERO_BY_DEFAULT and type(v) is int and v == 0
+
+
+def _str_keys(v: Any) -> Any:
+    """*v* with every mapping key a string, so JSON can sort it (YAML allows any scalar key)."""
+    if isinstance(v, dict):
+        return {str(k): _str_keys(x) for k, x in v.items()}
+    return [_str_keys(x) for x in v] if isinstance(v, list) else v
 
 
 def _is_scalar(v: Any) -> bool:

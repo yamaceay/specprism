@@ -311,8 +311,8 @@ def test_syntax_errors_name_the_file_line_and_column(tmp_path: Path) -> None:
     (tmp_path / "bad.yaml").write_text("openapi: 3.1.0\npaths: [1\ninfo: {}\n")
     with pytest.raises(ValueError, match=r"^.*bad\.yaml:3:5: did not find expected ',' or ']'$"):
         load_spec(tmp_path / "bad.yaml")
-    (tmp_path / "bad.json").write_text('{"openapi": "3.1.0",\n}')
-    with pytest.raises(ValueError, match=r"bad\.json:2:1: Expecting property name"):
+    (tmp_path / "bad.json").write_text('{"openapi": "3.1.0"\n "info": {}}')
+    with pytest.raises(ValueError, match=r"bad\.json:2:2: Expecting ',' delimiter"):
         load_spec(tmp_path / "bad.json")
 
 

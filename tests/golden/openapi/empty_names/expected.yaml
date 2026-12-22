@@ -22,6 +22,9 @@ api:
                   children:
                     page:
                       kind: openapi.parameter
+                      attrs:
+                        in: query
+                        name: page
                       children:
                         schema:
                           kind: openapi.schema

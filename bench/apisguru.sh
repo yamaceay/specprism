@@ -12,7 +12,7 @@
 # through `check`.  Each run has 120 s.  Prints the success rates, the
 # slowest specs and the failures grouped by message; WORKDIR/results.json
 # holds every run.  Swagger 2.0 specs are not read by specprism and are
-# skipped.  Not run in CI: see docs/contributing.md.
+# skipped.  Not run in CI: see CONTRIBUTING.md.
 set -euo pipefail
 
 work=${1:-$(mktemp -d)}

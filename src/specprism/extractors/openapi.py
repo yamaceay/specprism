@@ -430,7 +430,8 @@ class _Extractor:
                 for method in METHODS:
                     if isinstance(op := item.get(method), dict):
                         name = f"{method.upper()} {path}"
-                        params = {self._param_key(p): p for p in [*shared, *(op.get("parameters") or [])]}
+                        params = {self._param_key(p) or i: p                  # unnamed: kept apart, to warn
+                                  for i, p in enumerate([*shared, *(op.get("parameters") or [])])}
                         node = self._operation(name, {**op, "parameters": [*params.values()]},
                                                sel.child(name))
                         node.source = self._source(op)
@@ -445,16 +446,22 @@ class _Extractor:
     def _parameters(self, name: str, raw: Any, sel: Selector) -> Node:
         node = Node(kind=GROUP, name=name)
         for p in raw if isinstance(raw, list) else ():
-            where, pname = self._param_key(p)
+            if (key := self._param_key(p)) is None:
+                src = self._source(p)
+                where = f"{src.file}:{src.line}" if src else str(sel)
+                warnings.warn(f"{where}: parameter without 'in' or 'name': skipped", stacklevel=2)
+                continue
+            where, pname = key
             loc = node.children.get(where) or node.add(Node(kind=GROUP, name=where))
             loc.add(self._param(pname, p, sel.child(where).child(pname)))
         return node
 
-    def _param_key(self, raw: Any) -> tuple[str, str]:
+    def _param_key(self, raw: Any) -> tuple[str, str] | None:
+        """``(in, name)`` of a parameter (header names lower-cased), or None if either is missing."""
         p = self._peek(raw)
         where, name = str(p.get("in", "")), str(p.get("name", ""))
         if not where or not name:
-            raise ValueError(f"parameter without 'in' or 'name': {raw!r}")
+            return None
         return where, name.lower() if where == "header" else name
 
     # -- schemas ------------------------------------------------------------

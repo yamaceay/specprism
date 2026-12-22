@@ -9,9 +9,11 @@ Selector syntax
     <namespace>:<seg>/<seg>/...      a node below it
 
 Segments are child ``name``\\ s.  Inside a segment, ``~`` is written ``~0`` and
-``/`` is written ``~1`` (JSON-Pointer style), so any name round-trips::
+``/`` is written ``~1`` (JSON-Pointer style), and an empty name is the segment
+``~e``, so any name round-trips::
 
     api:endpoints/POST ~1payments/request
+    api:schemas/Form/properties/~e          # a property named ""
 
 Namespaces are identifiers: ``[A-Za-z_][A-Za-z0-9_.-]*``.
 
@@ -53,8 +55,6 @@ class Selector:
     def __post_init__(self) -> None:
         if not _NAMESPACE_RE.match(self.namespace):
             raise SelectorError(f"invalid namespace {self.namespace!r}")
-        if any(s == "" for s in self.segments):
-            raise SelectorError("empty segment in selector")
 
     def child(self, name: str) -> Selector:
         return Selector(self.namespace, (*self.segments, name))
@@ -74,8 +74,11 @@ class Selector:
         return format(self)
 
 
+EMPTY = "~e"                                    # the segment of an empty name
+
+
 def escape(name: str) -> str:
-    return name.replace("~", "~0").replace("/", "~1")
+    return name.replace("~", "~0").replace("/", "~1") if name else EMPTY
 
 
 def unescape(seg: str, *, allow_star: bool = False) -> str:
@@ -112,7 +115,9 @@ def parse(text: str) -> Selector:
         return Selector(ns)
     if rest == "":
         raise SelectorError(f"selector {text!r} has ':' but no segments")
-    return Selector(ns, tuple(unescape(s) for s in rest.split("/")))
+    if "" in (raw := rest.split("/")):
+        raise SelectorError(f"empty segment in selector {text!r} (an empty name is written {EMPTY})")
+    return Selector(ns, tuple("" if s == EMPTY else unescape(s) for s in raw))
 
 
 # ---------------------------------------------------------------------------
@@ -138,6 +143,8 @@ def _compile_segment(raw: str) -> tuple[object, bool]:
     """Return (matcher, is_literal) for one pattern segment."""
     if raw == "**":
         return _ANY_DEPTH, False
+    if raw == EMPTY:
+        return re.compile(""), True
     # Split on unescaped '*' before unescaping so '~2' stays literal.
     parts = raw.split("*")
     literal = len(parts) == 1

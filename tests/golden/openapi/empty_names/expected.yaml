@@ -1,0 +1,79 @@
+api:
+  kind: openapi.api
+  attrs:
+    info.title: empty names
+    info.version: '1'
+    openapi: 3.1.0
+  children:
+    endpoints:
+      kind: openapi.group
+      children:
+        POST /forms:
+          kind: openapi.operation
+          children:
+            parameters:
+              kind: openapi.group
+              attrs:
+                '@used_in':
+                - input
+              children:
+                query:
+                  kind: openapi.group
+                  children:
+                    page:
+                      kind: openapi.parameter
+                      attrs:
+                        in: query
+                        name: page
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            type: integer
+            request:
+              kind: openapi.request
+              attrs:
+                '@used_in':
+                - input
+              children:
+                content:
+                  kind: openapi.group
+                  children:
+                    ? ''
+                    : kind: openapi.media
+                      children:
+                        schema:
+                          kind: openapi.schema
+                          attrs:
+                            ref: api:schemas/Form
+            responses:
+              kind: openapi.group
+              attrs:
+                '@used_in':
+                - output
+              children:
+                '204':
+                  kind: openapi.response
+                  attrs:
+                    doc: done
+    schemas:
+      kind: openapi.group
+      children:
+        Form:
+          kind: openapi.schema
+          attrs:
+            '@used_in':
+            - input
+            type: object
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                ? ''
+                : kind: openapi.property
+                  attrs:
+                    type: string
+                name:
+                  kind: openapi.property
+                  attrs:
+                    type: string

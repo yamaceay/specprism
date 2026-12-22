@@ -30,6 +30,11 @@ and `name`, and YAML specs that hold unquoted `Y`, `N`, `yes`, `no`, `on`,
   replaced with U+FFFD, with a warning naming the line.
 - An example or extension holding a mapping with keys of mixed types (`1:` and
   `a:`) no longer fails to extract.
+- Empty names (a property, media type or parameter key `""`) no longer stop
+  extraction: in selectors an empty name is the segment `~e`
+  (`api:schemas/Form/properties/~e`).
+- A parameter without `in` or `name` is skipped with a warning naming its
+  line, instead of failing the whole spec.
 
 ### Added
 

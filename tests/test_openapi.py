@@ -251,8 +251,22 @@ def test_path_parameters_are_merged_and_overridden() -> None:
         "get": {"parameters": [{"name": "q", "in": "query", "required": True}], "responses": {}},
     }})
     doc = _doc(spec)
-    assert doc.get("api:endpoints/GET ~1x~1{id}/parameters/path/id").attrs == {"required": True}
-    assert doc.get("api:endpoints/GET ~1x~1{id}/parameters/query/q").attrs == {"required": True}
+    assert doc.get("api:endpoints/GET ~1x~1{id}/parameters/path/id").attrs == {
+        "in": "path", "name": "id", "required": True}
+    assert doc.get("api:endpoints/GET ~1x~1{id}/parameters/query/q").attrs == {
+        "in": "query", "name": "q", "required": True}
+
+
+def test_a_parameter_ref_replaced_by_an_equal_inline_parameter_is_no_change() -> None:
+    param = {"name": "per_page", "in": "query", "schema": {"type": "integer"}}
+
+    def spec(use: dict[str, Any]) -> Document:
+        return _doc({**_spec({}, paths={"/x": {"get": {"parameters": [use], "responses": {}}}}),
+                     "components": {"parameters": {"per-page": param}}})
+
+    assert diff(spec({"$ref": "#/components/parameters/per-page"}), spec(param)) == []
+    assert [(c.op, c.attr) for c in diff(spec({"$ref": "#/components/parameters/per-page"}),
+                                         spec({**param, "required": True}))] == [("modified", "required")]
 
 
 def test_scoped_rule_overrides_profile() -> None:

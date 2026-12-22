@@ -30,6 +30,9 @@ api:
                   children:
                     x-trace:
                       kind: openapi.parameter
+                      attrs:
+                        in: header
+                        name: X-Trace
                       children:
                         schema:
                           kind: openapi.schema
@@ -41,6 +44,8 @@ api:
                     id:
                       kind: openapi.parameter
                       attrs:
+                        in: path
+                        name: id
                         required: true
                       children:
                         schema:
@@ -76,6 +81,9 @@ api:
                   children:
                     session:
                       kind: openapi.parameter
+                      attrs:
+                        in: cookie
+                        name: session
                       children:
                         content:
                           kind: openapi.group
@@ -93,6 +101,8 @@ api:
                     x-trace:
                       kind: openapi.parameter
                       attrs:
+                        in: header
+                        name: x-trace
                         required: true
                       children:
                         schema:
@@ -105,6 +115,8 @@ api:
                     id:
                       kind: openapi.parameter
                       attrs:
+                        in: path
+                        name: id
                         required: true
                       children:
                         schema:
@@ -178,6 +190,9 @@ api:
                   children:
                     x-trace:
                       kind: openapi.parameter
+                      attrs:
+                        in: header
+                        name: X-Trace
                       children:
                         schema:
                           kind: openapi.schema
@@ -189,6 +204,8 @@ api:
                     id:
                       kind: openapi.parameter
                       attrs:
+                        in: path
+                        name: id
                         required: true
                       children:
                         schema:
@@ -222,6 +239,9 @@ api:
                   children:
                     x-trace:
                       kind: openapi.parameter
+                      attrs:
+                        in: header
+                        name: X-Trace
                       children:
                         schema:
                           kind: openapi.schema
@@ -233,6 +253,8 @@ api:
                     id:
                       kind: openapi.parameter
                       attrs:
+                        in: path
+                        name: id
                         required: true
                       children:
                         schema:
@@ -298,6 +320,9 @@ api:
                   children:
                     x-trace:
                       kind: openapi.parameter
+                      attrs:
+                        in: header
+                        name: X-Trace
                       children:
                         schema:
                           kind: openapi.schema
@@ -309,6 +334,8 @@ api:
                     id:
                       kind: openapi.parameter
                       attrs:
+                        in: path
+                        name: id
                         required: true
                       children:
                         schema:
@@ -362,6 +389,9 @@ api:
                   children:
                     x-trace:
                       kind: openapi.parameter
+                      attrs:
+                        in: header
+                        name: X-Trace
                       children:
                         schema:
                           kind: openapi.schema
@@ -373,6 +403,8 @@ api:
                     id:
                       kind: openapi.parameter
                       attrs:
+                        in: path
+                        name: id
                         required: true
                       children:
                         schema:
@@ -409,6 +441,9 @@ api:
                   children:
                     x-trace:
                       kind: openapi.parameter
+                      attrs:
+                        in: header
+                        name: X-Trace
                       children:
                         schema:
                           kind: openapi.schema
@@ -420,6 +455,8 @@ api:
                     id:
                       kind: openapi.parameter
                       attrs:
+                        in: path
+                        name: id
                         required: true
                       children:
                         schema:

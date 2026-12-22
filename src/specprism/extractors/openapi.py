@@ -13,7 +13,7 @@ Layout (namespace ``api`` by default; ``kind`` on the right)::
       parameters|requestBodies|responses|headers|securitySchemes|examples|links/<Name>
                                                                @used_in: see "Usage"
       endpoints/<METHOD> <path>             openapi.operation
-        parameters/<in>/<name>              openapi.parameter  path-level parameters merged in
+        parameters/<in>/<name>              openapi.parameter  in, name; path-level parameters merged in
           schema | content/<media type>
         request                             openapi.request
           content/<media type>              openapi.media
@@ -287,7 +287,7 @@ class _Extractor:
         request = self._obj("openapi.request", {"content": content})
         response = self._obj("openapi.response",
                              {"headers": self._group(header, key=str.lower), "content": content})
-        self._param = self._obj("openapi.parameter", holder, skip={"in", "name"})
+        self._param = self._obj("openapi.parameter", holder)
         self._operation = self._obj("openapi.operation", {
             "parameters": self._parameters,
             "requestBody": request,

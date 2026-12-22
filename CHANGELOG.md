@@ -3,6 +3,16 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- `diff` in its default text format finishes on very large specs. Past
+  100,000 lines its line diff is anchored on lines unique to both sides, as
+  patience diff does; difflib alone took minutes there (Microsoft Graph, 1.4
+  million lines: 511 s, now under a second). Two equal trees are no longer
+  dumped at all. Smaller diffs are unchanged.
+
 ## 0.7.0 (2026-12-22)
 
 **Upgrading:** re-extract stored baselines: inline parameters now carry `in`

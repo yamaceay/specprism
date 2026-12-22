@@ -21,7 +21,8 @@ and `name`, and YAML specs that hold unquoted `Y`, `N`, `yes`, `no`, `on`,
 - A parameter `$ref` replaced by an equal inline parameter, or the reverse, is
   no change: inline parameters carry `in` and `name`, like components.
 - YAML specs are read with the YAML 1.2 core schema (OpenAPI 3 asks for it)
-  and with libyaml when available, about 4× faster. Unquoted `Y` / `no` /
+  and with libyaml when available, about 4× faster (PyYAML reads what libyaml
+  refuses, such as a tab on a blank line of a block scalar). Unquoted `Y` / `no` /
   `off` stay strings instead of booleans; impossible dates (`2021-13-45`) and
   an unquoted `=` no longer fail to load.
 - Syntax errors in a spec name the file, line and column
@@ -35,6 +36,8 @@ and `name`, and YAML specs that hold unquoted `Y`, `N`, `yes`, `no`, `on`,
 - `bench/github.sh`: specprism on GitHub's REST API description, commit by
   commit within one dated version; `bench/commits.sh` for any OpenAPI file in
   a git repository.
+- `bench/apisguru.sh`: loads every OpenAPI 3 spec in the APIs.guru directory
+  and checks consecutive versions of each API.
 
 ## 0.6.0 (2026-12-17)
 

@@ -6,7 +6,8 @@ while the version is 0.x, minor versions may change formats.
 ## Unreleased
 
 **Upgrading:** re-extract stored baselines: inline parameters now carry `in`
-and `name`.
+and `name`, and YAML specs that hold unquoted `Y`, `N`, `yes`, `no`, `on`,
+`off`, dates or `017`-style numbers now read as YAML 1.2 says.
 
 ### Fixed
 
@@ -19,6 +20,15 @@ and `name`.
   starts using it is judged where it does.
 - A parameter `$ref` replaced by an equal inline parameter, or the reverse, is
   no change: inline parameters carry `in` and `name`, like components.
+- YAML specs are read with the YAML 1.2 core schema (OpenAPI 3 asks for it)
+  and with libyaml when available, about 4× faster. Unquoted `Y` / `no` /
+  `off` stay strings instead of booleans; impossible dates (`2021-13-45`) and
+  an unquoted `=` no longer fail to load.
+- Syntax errors in a spec name the file, line and column
+  (`spec.yaml:1143:2: did not find expected key`); C1 control characters are
+  replaced with U+FFFD, with a warning naming the line.
+- An example or extension holding a mapping with keys of mixed types (`1:` and
+  `a:`) no longer fails to extract.
 
 ### Added
 

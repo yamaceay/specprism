@@ -1,0 +1,67 @@
+api:
+  kind: openapi.api
+  attrs:
+    info.title: yaml12
+    info.version: '1'
+    openapi: 3.1.0
+  children:
+    schemas:
+      kind: openapi.group
+      children:
+        Answer:
+          kind: openapi.schema
+          attrs:
+            enum:
+            - N
+            - Y
+            - 'no'
+            - 'off'
+            - 'on'
+            - 'yes'
+            type: string
+        Clock:
+          kind: openapi.schema
+          attrs:
+            example: '1:20'
+            type: string
+        Day:
+          kind: openapi.schema
+          attrs:
+            default: '2021-01-01'
+            example: '2021-13-45'
+            type: string
+        Flags:
+          kind: openapi.schema
+          attrs:
+            example: '[{"1": "one", "no": "n"}]'
+            type: object
+          children:
+            properties:
+              kind: openapi.group
+              children:
+                'no':
+                  kind: openapi.property
+                  attrs:
+                    default: false
+                    type: boolean
+                'on':
+                  kind: openapi.property
+                  attrs:
+                    default: true
+                    type: boolean
+        Octal:
+          kind: openapi.schema
+          attrs:
+            enum:
+            - 17
+            - 15
+            - 31
+            type: integer
+        Op:
+          kind: openapi.schema
+          attrs:
+            enum:
+            - <
+            - '='
+            - '>'
+            type: string

@@ -50,8 +50,21 @@ rules:
     severity: warning
 
   # New obligations: a required field / parameter / header, or one made required.
+  # A use site is read through its ref: adding a ref to a required parameter
+  # component is adding a required parameter.
   - when: {kind: "openapi.*", op: added, attr_new: {required: true}}
     severity: breaking
+  # ... except a new component, or a new group of them: nothing referred to it
+  # before, and a use that starts referring to it is judged where it is.
+  - match: "*:*/*"
+    when:
+      op: added
+      kind: [openapi.schema, openapi.parameter, openapi.request, openapi.response,
+             openapi.header, openapi.securityScheme, openapi.example, openapi.link]
+    severity: info
+  - match: "*:*"
+    when: {op: added, kind: openapi.group}
+    severity: info
   - when: {kind: "openapi.*", op: modified, attr: required, attr_new: {required: true}}
     severity: breaking
   # Dropping a guarantee that readers may rely on.

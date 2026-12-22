@@ -3,6 +3,29 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+**Upgrading:** re-extract stored baselines: inline parameters now carry `in`
+and `name`.
+
+### Fixed
+
+- Adding a `$ref` to a required parameter (or a required request body) is
+  breaking at the endpoint, as adding it inline is: policy conditions on attrs
+  read a use site through its ref. Before, a shared required parameter added
+  to an existing endpoint passed the check.
+- A newly added component (`api:parameters/X`, `api:schemas/X`, ...), or a
+  new group of them, is info: nothing used it before, and an endpoint that
+  starts using it is judged where it does.
+- A parameter `$ref` replaced by an equal inline parameter, or the reverse, is
+  no change: inline parameters carry `in` and `name`, like components.
+
+### Added
+
+- `bench/github.sh`: specprism on GitHub's REST API description, commit by
+  commit within one dated version; `bench/commits.sh` for any OpenAPI file in
+  a git repository.
+
 ## 0.6.0 (2026-12-17)
 
 **Upgrading:** `specprism ai` and the `ai` extra are removed. Use specprism

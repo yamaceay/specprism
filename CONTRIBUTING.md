@@ -52,8 +52,9 @@ server in process, plus once over stdio.
 
 ### Benchmarks on real APIs
 
-`bench/stripe.sh` and `bench/openai.sh` run specprism over the published
-history of those APIs (see the case studies in the docs). They download a
+`bench/stripe.sh`, `bench/openai.sh` and `bench/github.sh` run specprism over
+the published history of those APIs (see the case studies in the docs;
+`bench/commits.sh` does it for any OpenAPI file in a git repository). They download a
 few hundred MB and take minutes, so CI does not run them, and tests never
 depend on a vendor's spec: when a benchmark finds a problem, the fix comes
 with a small hand-written fixture that shows the pattern. Run them yourself

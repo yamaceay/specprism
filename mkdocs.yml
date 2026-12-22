@@ -13,7 +13,7 @@ theme:
   features:
     - content.code.copy
     - navigation.top
-    - navigation.sections
+    - navigation.indexes
   icon:
     repo: fontawesome/brands/github
 
@@ -34,22 +34,27 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Examples: examples.md
-  - Tutorial: tutorial.md
-  - CI: ci.md
-  - Use it from your AI tool: mcp.md
+  - Guides:
+      - Examples: examples.md
+      - Tutorial: tutorial.md
+      - CI: ci.md
+      - Use it from your AI tool: mcp.md
   - Case studies:
       - case-studies/index.md
       - Stripe: case-studies/stripe.md
       - OpenAI: case-studies/openai.md
-  - Architecture and extending: architecture.md
-  - Decision records:
-      - adr/README.md
-      - adr/0001-one-tree-and-plugins.md
-      - adr/0002-configurable-sameness.md
-      - adr/0003-know-how-lifecycle.md
-      - adr/0004-ai-drafting-is-an-experimental-extra.md
-      - adr/0005-derived-attrs.md
-      - adr/0006-ai-integration-through-mcp.md
-  - Contributing: contributing.md
-  - Releasing: releasing.md
+      - GitHub: case-studies/github.md
+      - APIs.guru: case-studies/apisguru.md
+  - Design:
+      - Architecture and extending: architecture.md
+      - Decision records:
+          - adr/README.md
+          - 0001 One tree, plugins: adr/0001-one-tree-and-plugins.md
+          - 0002 Configurable sameness: adr/0002-configurable-sameness.md
+          - 0003 Know-how and baselines: adr/0003-know-how-lifecycle.md
+          - 0004 AI drafting (superseded): adr/0004-ai-drafting-is-an-experimental-extra.md
+          - 0005 Derived attrs: adr/0005-derived-attrs.md
+          - 0006 AI through MCP: adr/0006-ai-integration-through-mcp.md
+  - Project:
+      - Contributing: contributing.md
+      - Releasing: releasing.md

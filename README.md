@@ -36,7 +36,7 @@ Other code languages (through tree-sitter), protobuf and SQL schemas are
 planned, not yet available. Readers are plugins, so you can add your own:
 see [Architecture and extending](https://github.com/yamaceay/specprism/blob/master/docs/architecture.md#an-extractor).
 
-## Tried on Stripe and OpenAI
+## Tried on Stripe, OpenAI, GitHub and APIs.guru
 
 On eleven monthly versions of Stripe's 5 MB OpenAPI spec, specprism flags
 every breaking change Stripe documents for its 2026-09-30 release that the
@@ -47,6 +47,13 @@ it stays silent on every documentation-only commit and flags every removal
 on the wire, while rewrites that mean the same thing (`enum: [x]` as
 `const: x`, restructured `allOf`) are not changes
 ([case study](https://yamaceay.github.io/specprism/case-studies/openai/)). A check takes 1.5 to 3 seconds.
+
+Inside one dated version of GitHub's 14 MB spec, where GitHub promises no
+breaking changes, its three breaking findings over 60 commits are all real
+slips ([case study](https://yamaceay.github.io/specprism/case-studies/github/)). Across the APIs.guru
+directory, 1,967 of 1,970 OpenAPI 3 specs from 701 providers load and diff
+cleanly, and all 295 version pairs check
+([case study](https://yamaceay.github.io/specprism/case-studies/apisguru/)).
 
 ## Install
 

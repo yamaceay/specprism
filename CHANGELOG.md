@@ -3,11 +3,13 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.7.0 (2026-12-22)
 
 **Upgrading:** re-extract stored baselines: inline parameters now carry `in`
 and `name`, and YAML specs that hold unquoted `Y`, `N`, `yes`, `no`, `on`,
-`off`, dates or `017`-style numbers now read as YAML 1.2 says.
+`off`, dates or `017`-style numbers now read as YAML 1.2 says. A check may
+now fail where it passed: a required parameter added through a `$ref` is
+breaking.
 
 ### Fixed
 
@@ -22,8 +24,8 @@ and `name`, and YAML specs that hold unquoted `Y`, `N`, `yes`, `no`, `on`,
   no change: inline parameters carry `in` and `name`, like components.
 - YAML specs are read with the YAML 1.2 core schema (OpenAPI 3 asks for it)
   and with libyaml when available, about 4× faster (PyYAML reads what libyaml
-  refuses, such as a tab on a blank line of a block scalar). Unquoted `Y` / `no` /
-  `off` stay strings instead of booleans; impossible dates (`2021-13-45`) and
+  refuses, such as a tab on a blank line of a block scalar). Unquoted `Y` /
+  `no` / `off` stay strings instead of booleans; impossible dates (`2021-13-45`) and
   an unquoted `=` no longer fail to load.
 - Syntax errors in a spec name the file, line and column
   (`spec.yaml:1143:2: did not find expected key`); C1 control characters are

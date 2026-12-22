@@ -30,7 +30,7 @@ jobs:
         id: check
         run: |
           set +e
-          uvx specprism@0.6.0 check \
+          uvx specprism@0.7.0 check \
             --base "origin/${{ github.base_ref }}" --format md -o specprism.md
           echo "code=$?" >> "$GITHUB_OUTPUT"
 
@@ -69,7 +69,7 @@ well as) a comment, add:
       - name: SARIF
         if: always()
         run: |
-          uvx specprism@0.6.0 check \
+          uvx specprism@0.7.0 check \
             --base "origin/${{ github.base_ref }}" --format sarif -o specprism.sarif || true
 
       - uses: github/codeql-action/upload-sarif@v4

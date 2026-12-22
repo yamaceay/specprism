@@ -7,6 +7,8 @@ tree, compares two versions of it, lets your team record *why* things
 changed, and fails CI only on breaking changes nobody has explained. It also
 checks that the spec and the code agree with each other.
 
+![specprism check fails on an unexplained breaking change, the team's know-how explains it, and the same check passes](https://raw.githubusercontent.com/yamaceay/specprism/master/examples/demo.gif)
+
 ```
 openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by know-how? ─▶ how severe? ─▶ ✅ / ❌ + report
 ```

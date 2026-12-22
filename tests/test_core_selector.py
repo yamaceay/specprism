@@ -17,10 +17,10 @@ from specprism.core.selector import (
     specificity,
 )
 
-# Names deliberately include '/', '~', '.', spaces, '*', ':' and unicode.
+# Names deliberately include '/', '~', '.', spaces, '*', ':', unicode and the empty name ('~e').
 _tricky = st.text(
-    alphabet=st.one_of(st.sampled_from("/~.: *-_[]{}01"), st.characters(codec="utf-8")),
-    min_size=1, max_size=12,
+    alphabet=st.one_of(st.sampled_from("/~.: *-_[]{}01e"), st.characters(codec="utf-8")),
+    max_size=12,
 )
 _namespaces = st.from_regex(r"[A-Za-z_][A-Za-z0-9_.\-]{0,8}", fullmatch=True)
 
@@ -47,13 +47,15 @@ def test_formatted_selector_matches_itself_as_pattern_when_no_star(ns: str, segs
     ("code:models/app.billing.Payment/fields/amount",
      Selector("code", ("models", "app.billing.Payment", "fields", "amount"))),
     ("api:time/12:30", Selector("api", ("time", "12:30"))),
+    ("api:p/~e/x", Selector("api", ("p", "", "x"))),
+    ("api:p/~0e", Selector("api", ("p", "~e"))),
 ])
 def test_parse_examples(text: str, expected: Selector) -> None:
     assert parse(text) == expected
     assert format(expected) == text
 
 
-@pytest.mark.parametrize("bad", ["", "1api:x", "api:", "api:a//b", "api:a/", "api:a~2", "api:a~", "a b:x"])
+@pytest.mark.parametrize("bad", ["", "1api:x", "api:", "api:a//b", "api:a/", "api:a~2", "api:a~", "a b:x", "api:a~e"])
 def test_parse_rejects(bad: str) -> None:
     with pytest.raises(SelectorError):
         parse(bad)
@@ -61,6 +63,9 @@ def test_parse_rejects(bad: str) -> None:
 
 @pytest.mark.parametrize("pattern, selector, expected", [
     ("**", "api", True),
+    ("api:p/~e", "api:p/~e", True),
+    ("api:p/*", "api:p/~e", True),
+    ("api:p/~e", "api:p/e", False),
     ("**", "code:a/b/c", True),
     ("api", "api", True),
     ("api", "api:x", False),
@@ -94,7 +99,7 @@ def test_match(pattern: str, selector: str, expected: bool) -> None:
     assert match(pattern, selector) is expected
 
 
-@pytest.mark.parametrize("bad", ["", "api:", "api:a//b", "1x:a", "api:a~3"])
+@pytest.mark.parametrize("bad", ["", "api:", "api:a//b", "1x:a", "api:a~3", "api:~e*"])
 def test_parse_pattern_rejects(bad: str) -> None:
     with pytest.raises(SelectorError):
         parse_pattern(bad)

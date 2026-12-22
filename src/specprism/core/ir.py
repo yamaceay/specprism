@@ -63,8 +63,6 @@ class Node(BaseModel):
                     f"child key {key!r} does not match child name {child.name!r} "
                     f"under {self.name!r}"
                 )
-            if not key:
-                raise ValueError(f"empty child name under {self.name!r}")
         if reserved := self.attrs.keys() & PSEUDO_ATTRS:
             raise ValueError(f"node {self.name!r}: attrs {sorted(reserved)} are reserved")
         return self
@@ -90,8 +88,6 @@ class Node(BaseModel):
 
     def add(self, child: Node) -> Node:
         """Attach *child*; raise if a sibling with the same name exists."""
-        if not child.name:
-            raise ValueError(f"empty child name under {self.name!r}")
         if child.name in self.children:
             raise ValueError(f"duplicate child {child.name!r} under {self.name!r}")
         self.children[child.name] = child

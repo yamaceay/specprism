@@ -332,6 +332,30 @@ def test_yaml_is_read_with_libyaml_when_installed_and_pyyaml_when_it_refuses(tmp
     assert load_spec(tmp_path / "tab.yaml")["info"]["description"] == "a\n\t\nb"
 
 
+def test_empty_names_round_trip_and_diff() -> None:
+    from specprism.core.serialize import read
+
+    path = GOLDEN / "empty_names/input.yaml"
+    doc = extract_file(path)
+    assert read(dump(doc))[0].root == doc.root
+    assert doc.get("api:schemas/Form/properties/~e").attrs == {"type": "string"}
+    assert doc.resolve("api:endpoints/POST ~1forms/request/content/~e/schema/properties/~e") is not None
+    other = extract_file(path, OpenAPIConfig())
+    other.get("api:schemas/Form/properties/~e").attrs["type"] = "integer"
+    assert [(c.op, c.selector) for c in diff(doc, other)] == [("modified", "api:schemas/Form/properties/~e")]
+
+
+def test_a_parameter_without_a_name_is_skipped_with_a_warning(tmp_path: Path) -> None:
+    (tmp_path / "s.yaml").write_text("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /x:\n    get:\n"
+                                     "      parameters:\n        - {name: '', in: query}\n        - {name: q}\n"
+                                     "      responses: {'204': {description: d}}\n")
+    with pytest.warns(UserWarning) as caught:
+        doc = extract_file(tmp_path / "s.yaml")
+    assert [str(w.message).split("s.yaml:")[1] for w in caught] == [
+        "7: parameter without 'in' or 'name': skipped", "8: parameter without 'in' or 'name': skipped"]
+    assert doc.get("api:endpoints/GET ~1x/parameters") is None
+
+
 def test_info_keys_never_collide_with_top_level_keys() -> None:
     api = extract({"openapi": "3.1.0", "x-team": "top",
                    "info": {"title": "t", "version": "1", "description": "d", "x-team": "info",

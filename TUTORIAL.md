@@ -139,7 +139,7 @@ api                                     openapi.api        info.*, openapi, serv
     oneOf | anyOf | allOf/<variant>     openapi.schema     keyed by ref name, title or type
   parameters|requestBodies|responses|headers|securitySchemes|examples|links/<Name>
   endpoints/<METHOD> <path>             openapi.operation
-    parameters/<in>/<name>              openapi.parameter  path-level parameters merged in
+    parameters/<in>/<name>              openapi.parameter  in, name; path-level parameters merged in
     request/content/<media type>/schema
     responses/<status>/{headers/<name>, content/<media type>/schema}
     callbacks/<name>/<METHOD> <expr>

@@ -269,6 +269,37 @@ def test_builtin_openapi_policy(a: Document, b: Document, expected: dict[str, st
     assert _severities(a, b) == expected
 
 
+PARAM_REF, BODY_REF = {"$ref": "#/components/parameters/Q"}, {"$ref": "#/components/requestBodies/B"}
+PARAMS = "api:endpoints/POST ~1x/parameters"
+
+
+def _uses(params: list[Any] | None = None, body: dict[str, Any] | None = None, required: bool = True,
+          names: tuple[str, ...] = ("Q",)) -> Document:
+    """An endpoint that may use parameter components (*names*, ``Q`` by default) and a request body B."""
+    op = _op(None, None, params, False) | ({"requestBody": body} if body else {})
+    comps = {"parameters": {n: {"name": n.lower(), "in": "query", "required": required, "schema": _s()}
+                            for n in names},
+             "requestBodies": {"B": {"required": required, "content": {"application/json": {"schema": OBJ}}}}}
+    return _spec(paths={"/x": {"post": op}}, components=comps if names else {})
+
+
+@pytest.mark.parametrize("a, b, expected", [
+    # a use site is judged by what its ref points to, as if it were inline
+    (_uses(), _uses([PARAM_REF]), {f"added {PARAMS}": "breaking"}),
+    (_uses(required=False), _uses([PARAM_REF], required=False), {f"added {PARAMS}": "info"}),
+    (_uses(), _uses(body=BODY_REF), {"added api:endpoints/POST ~1x/request": "breaking"}),
+    (_uses([PARAM_REF], required=False), _uses(required=False), {f"removed {PARAMS}": "breaking"}),  # as inline
+    (_uses([PARAM_REF], required=False), _uses([PARAM_REF]),
+     {"modified api:parameters/Q required": "breaking", "modified api:requestBodies/B required": "breaking"}),
+    # a new component breaks nobody; the endpoint that starts using it does
+    (_uses(names=()), _uses([PARAM_REF]),
+     {f"added {PARAMS}": "breaking", "added api:parameters": "info", "added api:requestBodies": "info"}),
+    (_uses(), _uses(names=("Q", "R")), {"added api:parameters/R": "info"}),
+])
+def test_refs_and_new_components(a: Document, b: Document, expected: dict[str, str]) -> None:
+    assert _severities(a, b) == expected
+
+
 def test_callbacks_are_judged_by_direction() -> None:
     def api(body: dict[str, Any]) -> Document:
         hook = {"{$request.body#/cb}": {"post": _op(body, None, None, False)}}
@@ -420,6 +451,19 @@ def test_attrs_of_a_group_are_read_from_its_members() -> None:
                      added, _tree(), b) == "breaking"
     assert _severity(_rules({"when": {"attr_new": {"required": "yes"}}, "severity": "breaking"}),
                      added, _tree(), b) == "info"
+
+
+def test_attrs_are_read_through_refs_without_looping() -> None:
+    ns = Node(kind="t.ns", name="t")
+    for name, attrs in (("use", {"ref": "t:mid"}), ("mid", {"ref": "t:end", "required": "mid"}),
+                        ("end", {"required": True, "x": 1}), ("loop", {"ref": "t:loop"}),
+                        ("dangling", {"ref": "t:nowhere"}), ("bad", {"ref": "not a selector:"})):
+        ns.add(Node(kind="t.item", name=name, attrs=attrs))
+    b = Document.new(ns)
+    rules = _rules({"when": {"attr_new": {"required": "mid", "x": 1}}, "severity": "breaking"})
+    assert _severity(rules, Change(op="added", selector="t:use", kind="t.item"), _tree(), b) == "breaking"
+    for name in ("loop", "dangling", "bad"):
+        assert _severity(rules, Change(op="added", selector=f"t:{name}", kind="t.item"), _tree(), b) == "info"
 
 
 def test_built_in_rules_come_first_unless_switched_off() -> None:

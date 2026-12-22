@@ -66,7 +66,7 @@ from .compare import COMPARATORS, Compare
 from .diff import Change, Op
 from .ir import AttrValue, Document, Node
 from .knowhow import Knowhow, PatternText, Status, explain, violations
-from .selector import parse, parse_pattern
+from .selector import SelectorError, parse, parse_pattern
 
 Severity = Literal["info", "warning", "breaking"]
 SEVERITIES: tuple[Severity, ...] = ("breaking", "warning", "info")
@@ -152,11 +152,28 @@ def _is_group(node: Node) -> bool:
     return node.kind == "group" or node.kind.endswith(".group")
 
 
-def _has(node: Node | None, wanted: dict[str, AttrValue]) -> bool:
-    """True if *node* (or, for a group, any member) has all *wanted* attrs."""
+def _has(doc: Document, node: Node | None, wanted: dict[str, AttrValue]) -> bool:
+    """True if *node* (or, for a group, any member) has all *wanted* attrs, reading a use site
+    through its ``ref`` (:func:`_attrs`)."""
     same = COMPARATORS[Compare.NUMERIC]
-    return any(all(k in n.attrs and same(n.attrs[k], v) for k, v in wanted.items())
-               for n in _members(node))
+    return any(all(k in attrs and same(attrs[k], v) for k, v in wanted.items())
+               for attrs in (_attrs(doc, n) for n in _members(node)))
+
+
+def _attrs(doc: Document, node: Node) -> dict[str, AttrValue]:
+    """*node*'s attrs over those of the node its ``ref`` points to (and so on): a use site of a
+    component carries little more than the ref, but a required parameter is required where used."""
+    out, seen = dict(node.attrs), set()
+    while isinstance(ref := node.attrs.get("ref"), str) and ref not in seen:
+        seen.add(ref)
+        try:
+            target = doc.get(ref)
+        except SelectorError:
+            target = None
+        if target is None:
+            break
+        out, node = {**target.attrs, **out}, target
+    return out
 
 
 def _applies(rule: Rule, change: Change, a: Document, b: Document) -> bool:
@@ -173,9 +190,9 @@ def _applies(rule: Rule, change: Change, a: Document, b: Document) -> bool:
     if not parse_pattern(rule.match).matches(parse(change.selector)):
         return False
     old = change.old if change.op == "renamed" else change.selector
-    if w.attr_old and not _has(a.resolve(old), w.attr_old):
+    if w.attr_old and not _has(a, a.resolve(old), w.attr_old):
         return False
-    if w.attr_new and (change.op == "removed" or not _has(b.resolve(change.selector), w.attr_new)):
+    if w.attr_new and (change.op == "removed" or not _has(b, b.resolve(change.selector), w.attr_new)):
         return False
     return all(_context(key, a, old, b, change.selector) == _as_set(v) for key, v in w.context.items())
 

@@ -4,7 +4,12 @@ report.py  -  Render a verdict for people and machines.
 Formats
 -------
 ``text``     unified diff of the two serialized YAML views (v1 behaviour), then
-             drift findings and violated expectations, one per line.
+             drift findings and violated expectations, one per line.  Past
+             100,000 lines the line diff is anchored on lines unique to both
+             sides, as patience diff does: canonical YAML repeats lines such
+             as ``kind: openapi.schema`` so often that difflib alone takes
+             minutes there (Microsoft Graph, 1.4 million lines: 511 s, anchored
+             under a second).
 ``changes``  findings as YAML (change + status, severity, know-how).
 ``json``     the same as JSON, plus the summary.
 ``sarif``    SARIF 2.1.0 for code scanning: one result per change, located at
@@ -33,6 +38,8 @@ from __future__ import annotations
 
 import difflib
 import json
+from bisect import bisect_left
+from collections import Counter
 from pathlib import Path
 from typing import Any, Literal
 
@@ -40,13 +47,14 @@ from .diff import Change
 from .ir import Document, SourceRef
 from .policy import SEVERITIES, Finding, Verdict
 from .selector import Selector, parse
-from .serialize import dump, dump_obj
+from .serialize import dump_obj, to_dict
 from .typemap import VARIANTS, TypeMap
 
 Format = Literal["text", "changes", "json", "md", "sarif"]
 
 ICONS = {"unexplained": "❌", "explained": "✅", "suppressed": "🔇"}
 EXAMPLES = 3            # md: selectors shown for a group of repeated findings
+LARGE = 100_000         # text: lines on a side past which the line diff is anchored
 
 
 def render(fmt: Format, verdict: Verdict, a: Document, b: Document, *,
@@ -54,9 +62,10 @@ def render(fmt: Format, verdict: Verdict, a: Document, b: Document, *,
     shown = [f for f in verdict.findings if show_suppressed or f.status != "suppressed"]
     match fmt:
         case "text":
-            return "".join([*difflib.unified_diff(dump(a, derived=False).splitlines(keepends=True),
-                                                  dump(b, derived=False).splitlines(keepends=True), *labels),
-                            *(_drift_text(f) for f in shown if f.change.drift),
+            da, db = to_dict(a, derived=False), to_dict(b, derived=False)
+            lines = unified(dump_obj(da).splitlines(keepends=True), dump_obj(db).splitlines(keepends=True),
+                            labels) if da != db else []
+            return "".join([*lines, *(_drift_text(f) for f in shown if f.change.drift),
                             *(f"expectation violated: {v}\n" for v in verdict.violations)])
         case "changes":
             return dump_obj([finding_obj(f) for f in shown])
@@ -70,6 +79,73 @@ def render(fmt: Format, verdict: Verdict, a: Document, b: Document, *,
         case "sarif":
             return json.dumps(sarif(verdict, b, shown, a), indent=2, ensure_ascii=False) + "\n"
     raise ValueError(f"unknown format {fmt!r}")
+
+
+class _Anchored(difflib.SequenceMatcher):  # type: ignore[type-arg]
+    """difflib's matcher run only between anchors: lines unique to both sides, in the same
+    order on both (the longest such sequence).  Each gap between anchors is small.  Lines
+    difflib would call popular in all of *b* stay out of every gap's index too (they only
+    extend matches), so the result reads as difflib's does."""
+
+    def set_seq2(self, b: Any) -> None:            # no index of b: the gaps get their own
+        self.b, self.matching_blocks, self.opcodes = b, None, None
+
+    def get_matching_blocks(self) -> list[difflib.Match]:
+        if self.matching_blocks is None:
+            a, b = self.a, self.b
+            na, nb = Counter(a), Counter(b)
+            in_b = {line: j for j, line in enumerate(b) if nb[line] == 1}
+            pairs = [(i, in_b[line]) for i, line in enumerate(a) if na[line] == 1 and line in in_b]
+            popular = {line for line, n in nb.items() if n > len(b) // 100 + 1} if len(b) >= 200 else set()
+            blocks: list[tuple[int, int, int]] = []
+            i0 = j0 = 0
+            for i, j in [*_increasing(pairs), (len(a), len(b))]:
+                gap = difflib.SequenceMatcher(None, a[i0:i], b[j0:j], autojunk=False)
+                for line in popular & gap.b2j.keys():
+                    del gap.b2j[line]
+                blocks += [(x + i0, y + j0, n) for x, y, n in gap.get_matching_blocks()[:-1]]
+                blocks.append((i, j, 1))
+                i0, j0 = i + 1, j + 1
+            merged: list[tuple[int, int, int]] = []
+            for x, y, n in blocks[:-1]:
+                if merged and merged[-1][0] + merged[-1][2] == x and merged[-1][1] + merged[-1][2] == y:
+                    merged[-1] = (merged[-1][0], merged[-1][1], merged[-1][2] + n)
+                else:
+                    merged.append((x, y, n))
+            self.matching_blocks = [difflib.Match(*m) for m in [*merged, (len(a), len(b), 0)]]
+        return self.matching_blocks
+
+
+def _increasing(pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The longest subsequence of *pairs* (sorted by the first item) increasing in the second."""
+    tails: list[int] = []                          # tails[k]: second item ending the best run of k + 1
+    ends: list[int] = []                           # ends[k]: index in pairs of that pair
+    back = [-1] * len(pairs)
+    for n, (_, j) in enumerate(pairs):
+        k = bisect_left(tails, j)
+        back[n] = ends[k - 1] if k else -1
+        tails[k:k + 1], ends[k:k + 1] = [j], [n]
+    out, n = [], ends[-1] if ends else -1
+    while n >= 0:
+        out.append(pairs[n])
+        n = back[n]
+    return out[::-1]
+
+
+def unified(a: list[str], b: list[str], labels: tuple[str, str], context: int = 3) -> list[str]:
+    """*a* and *b* as a unified diff, the format of :func:`difflib.unified_diff`."""
+    def span(start: int, stop: int) -> str:
+        return str(start + 1) if stop - start == 1 else f"{start + (stop > start)},{stop - start}"
+
+    out: list[str] = []
+    matcher = _Anchored if max(len(a), len(b)) > LARGE else difflib.SequenceMatcher
+    for group in matcher(None, a, b).get_grouped_opcodes(context):
+        out += [] if out else [f"--- {labels[0]}\n", f"+++ {labels[1]}\n"]
+        out.append(f"@@ -{span(group[0][1], group[-1][2])} +{span(group[0][3], group[-1][4])} @@\n")
+        for tag, i1, i2, j1, j2 in group:
+            out += [" " + line for line in a[i1:i2]] if tag == "equal" else \
+                   ["-" + line for line in a[i1:i2]] + ["+" + line for line in b[j1:j2]]
+    return out
 
 
 def finding_obj(f: Finding) -> dict[str, Any]:

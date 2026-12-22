@@ -624,3 +624,50 @@ def test_reports_spell_the_type_when_a_field_becomes_a_union() -> None:
     assert "(type:" not in render("md", judge(diff(wide, wider), wide, wider), wide, wider)
     c = _api(response={"type": "integer"})
     assert "(type:" not in render("md", judge(diff(a, c), a, c), a, c)        # plain type change
+
+
+def _patch(a: list[str], diff_lines: list[str]) -> list[str]:
+    """*a* with a unified diff applied."""
+    import re
+
+    out, i = [], 0
+    for line in diff_lines[2:]:
+        if m := re.match(r"@@ -(\d+)(?:,(\d+))? ", line):
+            start = int(m[1]) - (m[2] != "0")
+            out += a[i:start]
+            i = start
+        elif line[0] in " -":
+            assert a[i] == line[1:]
+            i += 1
+            out += [line[1:]] if line[0] == " " else []
+        else:
+            out.append(line[1:])
+    return out + a[i:]
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_large_text_diffs_are_anchored_and_exact(seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    import difflib
+    import random
+
+    from specprism.core import report
+
+    rng = random.Random(seed)
+    a = [line for n in range(300) for line in (f"  S{n}:\n", "    kind: openapi.schema\n",
+                                              "    attrs:\n", f"      type: {rng.choice('ab')}\n")]
+    b = a[:]
+    for _ in range(rng.randint(0, 12)):
+        k = rng.randrange(len(b))
+        edit = rng.randrange(3)
+        if edit == 0:
+            b[k] = "      type: c\n"
+        elif edit == 1:
+            del b[k]
+        else:
+            b.insert(k, rng.choice(["    attrs:\n", f"  T{k}:\n"]))
+    monkeypatch.setattr(report, "LARGE", 0)
+    anchored = report.unified(a, b, ("a", "b"))
+    assert _patch(a, anchored) == b
+    assert (anchored == []) == (a == b)
+    monkeypatch.undo()
+    assert report.unified(a, b, ("a", "b")) == list(difflib.unified_diff(a, b, "a", "b"))

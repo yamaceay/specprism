@@ -1,0 +1,35 @@
+name: Bug report
+description: specprism reports something wrong, misses a change, or fails
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: specprism version
+      description: The output of `specprism --version`
+      placeholder: specprism 0.10.0
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: What you ran, and your `specprism.yaml` if there is one
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: A spec snippet that shows it
+      description: The smallest part of the spec (or code) that reproduces it, before and after if it is about a change
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+      description: Paste the report or the error
+    validations:
+      required: true

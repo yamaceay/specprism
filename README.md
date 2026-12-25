@@ -37,8 +37,10 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
 | JSON Schema | a schema or a bundle with `$defs`, such as the export of Pydantic, msgspec or marshmallow models |
 | a tree file | written by your own script, in any language (the format `specprism extract` writes) |
 
-Swagger 2.0 is not supported: convert it to OpenAPI 3 first (for example with
-[swagger2openapi](https://github.com/Mermade/oas-kit)).
+Swagger 2.0 is not supported yet: convert it to OpenAPI 3 first (for example
+with [swagger2openapi](https://github.com/Mermade/oas-kit)). Reading it
+directly is [issue #54](https://github.com/yamaceay/specprism/issues/54);
+help is welcome.
 
 Other code languages (through tree-sitter), protobuf and SQL schemas are
 planned, not yet available. To compare code with its spec, the cheapest

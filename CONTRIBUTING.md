@@ -104,7 +104,8 @@ consequences, in a page or less.
 
 Bug reports and ideas use the issue templates: a bug report asks for the
 specprism version, the command and a spec snippet that shows it. Issues
-labelled `good first issue` are a good place to start. Security problems go
+labelled [`good first issue`](https://github.com/yamaceay/specprism/labels/good%20first%20issue)
+are a good place to start. Security problems go
 through private reporting, not issues: see
 [SECURITY.md](https://github.com/yamaceay/specprism/blob/main/SECURITY.md).
 

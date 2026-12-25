@@ -1,0 +1,11 @@
+# The same spec and models, with the code read through its own JSON Schema
+# export (python export_models.py writes build/models.schema.json).
+version: 1
+sources:
+  - namespace: api
+    extractor: openapi
+    path: openapi.yaml
+  - namespace: impl
+    extractor: jsonschema
+    path: build/models.schema.json
+knowhow: exported.knowhow.yaml

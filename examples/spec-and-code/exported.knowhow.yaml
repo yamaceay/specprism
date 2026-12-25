@@ -1,0 +1,12 @@
+version: 3
+entries:
+  - id: models
+    kind: equivalence
+    a: "api:schemas/{model}"
+    b: "impl:schemas/{model}"
+    require: [a]                     # every spec schema needs a model
+    map: {properties: properties}
+    compare: [type, required, enum, minimum, maximum, minLength, maxLength, pattern]
+    type_map:
+      pairs:
+        string/uuid: string/uuid4    # pydantic.UUID4 exports format uuid4

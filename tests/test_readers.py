@@ -72,7 +72,7 @@ entries:
     b: "impl:schemas/{model}"
     require: [a]
     map: {properties: properties}
-    compare: [type, required, nullable, enum, minimum, maximum, minLength, maxLength, pattern]
+    compare: [type, required, enum, minimum, maximum, minLength, maxLength, pattern]
   - id: model-shape
     kind: equivalence
     a: "api:schemas/{model}"

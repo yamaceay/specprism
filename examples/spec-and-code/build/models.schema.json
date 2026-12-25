@@ -1,0 +1,98 @@
+{
+ "$defs": {
+  "Method": {
+   "properties": {
+    "kind": {
+     "title": "Kind",
+     "type": "string"
+    },
+    "last4": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Last4"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "title": "Method",
+   "type": "object"
+  },
+  "Payment": {
+   "properties": {
+    "amount": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+       "type": "string"
+      }
+     ],
+     "description": "Minor units.",
+     "title": "Amount"
+    },
+    "created": {
+     "format": "date-time",
+     "title": "Created",
+     "type": "string"
+    },
+    "currency": {
+     "default": "EUR",
+     "title": "Currency",
+     "type": "string"
+    },
+    "id": {
+     "format": "uuid4",
+     "title": "Id",
+     "type": "string"
+    },
+    "method": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Method"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Method"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Note"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Tags",
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "amount"
+   ],
+   "title": "Payment",
+   "type": "object"
+  }
+ }
+}

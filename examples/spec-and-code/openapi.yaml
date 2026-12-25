@@ -20,4 +20,4 @@ components:
       required: [kind]
       properties:
         kind: {type: string}
-        last4: {type: string}
+        last4: {type: [string, "null"]}

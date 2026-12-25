@@ -88,8 +88,8 @@ uv run specprism check examples/payments_v1.yaml examples/payments_v2.yaml
 uv run specprism check examples/payments_v1.yaml examples/payments_v2.yaml \
     --knowhow examples/payments.knowhow.yaml
 
-# A spec and its Pydantic models: one field disagrees
-cd examples/spec-and-code && uv run specprism check -f text
+# A spec and its Pydantic models, read through their JSON Schema export: one field disagrees
+cd examples/spec-and-code && uv run specprism check -c specprism.exported.yaml -f text
 ```
 
 More in [examples/README.md](https://github.com/yamaceay/specprism/blob/main/examples/README.md).

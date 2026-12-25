@@ -80,7 +80,7 @@ We found no breaking change that only oasdiff caught.
   schemas. No API operation refers to these schemas, so specprism can't tell
   whether clients send or receive them, and stays on the safe side. Clients
   receive them, so both changes are safe. oasdiff only follows operations
-  and ignores these schemas. From the next release, a `usage` rule in the
+  and ignores these schemas. Since 0.9.0, a `usage` rule in the
   OpenAPI source says how such schemas are used
   (`match: "api:schemas/LiveSession*"`, `used_in: [output]`; see the
   [Tutorial](../tutorial.md#9-policy)), and both false alarms go away.

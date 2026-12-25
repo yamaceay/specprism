@@ -1,9 +1,9 @@
-# Tests, lint and the docs build on every pull request and on master.
+# Tests, lint and the docs build on every pull request and on main.
 name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
 
 permissions:

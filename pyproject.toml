@@ -31,7 +31,7 @@ dependencies = [
 Homepage = "https://github.com/yamaceay/specprism"
 Documentation = "https://yamaceay.github.io/specprism/"
 Issues = "https://github.com/yamaceay/specprism/issues"
-Changelog = "https://github.com/yamaceay/specprism/blob/master/CHANGELOG.md"
+Changelog = "https://github.com/yamaceay/specprism/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 mcp = ["mcp>=2.3,<3"]             # `specprism mcp`: a local, read-only MCP server (docs/mcp.md)

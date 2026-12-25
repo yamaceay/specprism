@@ -8,7 +8,7 @@ while the version is 0.x, minor versions may change formats.
 ### Added
 
 - Two sources for reading code through what it exports, not its source
-  ([ADR 0007](https://github.com/yamaceay/specprism/blob/master/docs/adr/0007-readers.md): standard exports first, rules second,
+  ([ADR 0007](https://github.com/yamaceay/specprism/blob/main/docs/adr/0007-readers.md): standard exports first, rules second,
   your own reader third; the work grows only with how unusual the code is):
   - `jsonschema`: a JSON Schema file or a bundle with `$defs`, such as the
     export of Pydantic, msgspec or marshmallow models, read like an OpenAPI

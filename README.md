@@ -7,7 +7,7 @@ tree, compares two versions of it, lets your team record *why* things
 changed, and fails CI only on breaking changes nobody has explained. It also
 checks that the spec and the code agree with each other.
 
-![specprism check fails on an unexplained breaking change, the team's know-how explains it, and the same check passes](https://raw.githubusercontent.com/yamaceay/specprism/master/examples/demo.gif)
+![specprism check fails on an unexplained breaking change, the team's know-how explains it, and the same check passes](https://raw.githubusercontent.com/yamaceay/specprism/main/examples/demo.gif)
 
 ```
 openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by know-how? ─▶ how severe? ─▶ ✅ / ❌ + report
@@ -40,7 +40,7 @@ Other code languages (through tree-sitter), protobuf and SQL schemas are
 planned, not yet available. To compare code with its spec, the cheapest
 reader is usually the framework's own export; for code that no export or rule
 describes, write the tree yourself or ship a plugin: see
-[Writing a reader](https://github.com/yamaceay/specprism/blob/master/docs/architecture.md#writing-a-reader).
+[Writing a reader](https://github.com/yamaceay/specprism/blob/main/docs/architecture.md#writing-a-reader).
 
 ## Tried on Stripe, OpenAI, GitHub and APIs.guru
 
@@ -86,7 +86,7 @@ uv run specprism check examples/payments_v1.yaml examples/payments_v2.yaml \
 cd examples/spec-and-code && uv run specprism check -f text
 ```
 
-More in [examples/README.md](https://github.com/yamaceay/specprism/blob/master/examples/README.md).
+More in [examples/README.md](https://github.com/yamaceay/specprism/blob/main/examples/README.md).
 
 ## Use it in your repository
 
@@ -125,7 +125,7 @@ To run it on every pull request, add the GitHub Action after `actions/checkout`:
 ```
 
 It compares the PR with its base branch, comments the report on the PR and fails on unexplained breaking changes.
-Inputs, outputs and code scanning are in [docs/ci.md](https://github.com/yamaceay/specprism/blob/master/docs/ci.md).
+Inputs, outputs and code scanning are in [docs/ci.md](https://github.com/yamaceay/specprism/blob/main/docs/ci.md).
 
 ## Commands
 
@@ -150,14 +150,14 @@ configuration error.
 
 | | |
 |---|---|
-| [Tutorial](https://github.com/yamaceay/specprism/blob/master/TUTORIAL.md) | every feature: projects, selectors, extractors, diff settings, know-how, drift, policy, reports, Python API |
-| [Examples](https://github.com/yamaceay/specprism/blob/master/examples/README.md) | runnable examples |
-| [CI](https://github.com/yamaceay/specprism/blob/master/docs/ci.md) | GitHub Actions setup |
-| [MCP](https://github.com/yamaceay/specprism/blob/master/docs/mcp.md) | use it from your AI tool |
-| [Architecture and extending](https://github.com/yamaceay/specprism/blob/master/docs/architecture.md) | how it works inside; how to add an extractor or commands |
-| [Decision records](https://github.com/yamaceay/specprism/blob/master/docs/adr/README.md) | why it is built this way |
-| [Contributing](https://github.com/yamaceay/specprism/blob/master/CONTRIBUTING.md) | setup, tests, style, pull requests |
-| [Changelog](https://github.com/yamaceay/specprism/blob/master/CHANGELOG.md) | what changed in each release |
+| [Tutorial](https://github.com/yamaceay/specprism/blob/main/TUTORIAL.md) | every feature: projects, selectors, extractors, diff settings, know-how, drift, policy, reports, Python API |
+| [Examples](https://github.com/yamaceay/specprism/blob/main/examples/README.md) | runnable examples |
+| [CI](https://github.com/yamaceay/specprism/blob/main/docs/ci.md) | GitHub Actions setup |
+| [MCP](https://github.com/yamaceay/specprism/blob/main/docs/mcp.md) | use it from your AI tool |
+| [Architecture and extending](https://github.com/yamaceay/specprism/blob/main/docs/architecture.md) | how it works inside; how to add an extractor or commands |
+| [Decision records](https://github.com/yamaceay/specprism/blob/main/docs/adr/README.md) | why it is built this way |
+| [Contributing](https://github.com/yamaceay/specprism/blob/main/CONTRIBUTING.md) | setup, tests, style, pull requests |
+| [Changelog](https://github.com/yamaceay/specprism/blob/main/CHANGELOG.md) | what changed in each release |
 
 ## Status
 
@@ -166,4 +166,4 @@ and may still change between minor versions. Code support is Python only
 for now (see "What it reads today"). Feedback and issues are welcome.
 
 Use it from your AI tool: `specprism mcp` is an MCP server (read-only, local).
-See [docs/mcp.md](https://github.com/yamaceay/specprism/blob/master/docs/mcp.md).
+See [docs/mcp.md](https://github.com/yamaceay/specprism/blob/main/docs/mcp.md).

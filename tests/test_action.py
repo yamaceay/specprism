@@ -156,7 +156,7 @@ def test_missing_base_branch_is_an_error(pr: Path) -> None:
     [
         ({}, "--from specprism==0.7.1 specprism"),                        # the action's tag
         ({"version": "0.6.0"}, "--from specprism==0.6.0 specprism"),
-        ({"action_ref": "master"}, "uvx --quiet specprism check"),         # not a release: latest
+        ({"action_ref": "main"}, "uvx --quiet specprism check"),         # not a release: latest
         ({"from": "."}, "--from . specprism"),
     ],
 )

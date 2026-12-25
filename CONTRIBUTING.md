@@ -74,7 +74,7 @@ The copy is not editable, so edits made while a benchmark runs do not mix
 into its results. Pass the same work directory again to reuse the download.
 
 Releases are cut with the scripts in `scripts/`: see
-[Releasing](https://github.com/yamaceay/specprism/blob/master/docs/releasing.md).
+[Releasing](https://github.com/yamaceay/specprism/blob/main/docs/releasing.md).
 
 ### Code style
 
@@ -102,7 +102,7 @@ consequences, in a page or less.
 
 ## Commits and pull requests
 
-- Branch from `master`; one topic per branch.
+- Branch from `main`; one topic per branch.
 - Commit messages: a short imperative subject (`Add a dotenv extractor`),
   a blank line, then what changed and why.
 - Before you open the pull request:

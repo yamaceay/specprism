@@ -54,7 +54,7 @@ for later steps:
         run: echo "needs an explanation before release"
 ```
 
-The same steps by hand, without the action, are `uvx specprism@0.7.1 check
+The same steps by hand, without the action, are `uvx specprism@0.8.0 check
 --base "origin/${{ github.base_ref }}" --format md -o specprism.md` after a
 checkout with `fetch-depth: 0`.
 
@@ -80,7 +80,7 @@ well as) a comment, add:
       - name: SARIF
         if: always()
         run: |
-          uvx specprism@0.7.1 check \
+          uvx specprism@0.8.0 check \
             --base "origin/${{ github.base_ref }}" --format sarif -o specprism.sarif || true
 
       - uses: github/codeql-action/upload-sarif@v4

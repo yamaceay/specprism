@@ -117,7 +117,7 @@ entries:
 To run it on every pull request, add the GitHub Action after `actions/checkout`:
 
 ```yaml
-      - uses: yamaceay/specprism@v0.9.0
+      - uses: yamaceay/specprism@v0.9.1
 ```
 
 It compares the PR with its base branch, comments the report on the PR and fails on unexplained breaking changes.

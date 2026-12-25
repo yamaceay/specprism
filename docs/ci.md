@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: yamaceay/specprism@v0.9.0
+      - uses: yamaceay/specprism@v0.9.1
 ```
 
 That compares the PR with its base branch (fetched if the checkout is
@@ -45,7 +45,7 @@ Outputs: `exit-code` (0, 1 or 2) and `report` (path of the Markdown report),
 for later steps:
 
 ```yaml
-      - uses: yamaceay/specprism@v0.9.0
+      - uses: yamaceay/specprism@v0.9.1
         id: specprism
         with:
           args: --knowhow knowhow/
@@ -54,7 +54,7 @@ for later steps:
         run: echo "needs an explanation before release"
 ```
 
-The same steps by hand, without the action, are `uvx specprism@0.9.0 check
+The same steps by hand, without the action, are `uvx specprism@0.9.1 check
 --base "origin/${{ github.base_ref }}" --format md -o specprism.md` after a
 checkout with `fetch-depth: 0`.
 
@@ -80,7 +80,7 @@ well as) a comment, add:
       - name: SARIF
         if: always()
         run: |
-          uvx specprism@0.9.0 check \
+          uvx specprism@0.9.1 check \
             --base "origin/${{ github.base_ref }}" --format sarif -o specprism.sarif || true
 
       - uses: github/codeql-action/upload-sarif@v4

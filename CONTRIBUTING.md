@@ -100,6 +100,15 @@ Add one under [docs/adr/](docs/adr/README.md) when a change alters an
 interface, a default, or a promise to users: context, decision,
 consequences, in a page or less.
 
+## Issues
+
+Bug reports and ideas use the issue templates: a bug report asks for the
+specprism version, the command and a spec snippet that shows it. Issues
+labelled [`good first issue`](https://github.com/yamaceay/specprism/labels/good%20first%20issue)
+are a good place to start. Security problems go
+through private reporting, not issues: see
+[SECURITY.md](https://github.com/yamaceay/specprism/blob/main/SECURITY.md).
+
 ## Commits and pull requests
 
 - Branch from `main`; one topic per branch.

@@ -3,6 +3,14 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Changed
+
+- A Swagger 2.0 document now fails with "Swagger 2.0 is not supported:
+  convert it to OpenAPI 3 first" instead of "not an OpenAPI 3.x document".
+  The README says so too.
+
 ## 0.10.0 (2026-12-25)
 
 ### Added

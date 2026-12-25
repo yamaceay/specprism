@@ -308,6 +308,9 @@ def parse_spec(text: str, name: str = "<spec>") -> dict[str, Any]:
     replaced with U+FFFD (with a warning).  Syntax errors name ``file:line:column``.
     """
     data = _parse(text, name)
+    if isinstance(data, dict) and str(data.get("swagger", "")).startswith("2."):
+        raise ValueError(f"{name}: Swagger 2.0 is not supported: convert it to OpenAPI 3 first "
+                         "(e.g. with swagger2openapi)")
     if not isinstance(data, dict) or not str(data.get("openapi", "")).startswith("3."):
         raise ValueError(f"{name}: not an OpenAPI 3.x document")
     return data

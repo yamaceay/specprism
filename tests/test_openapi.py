@@ -8,6 +8,7 @@ Regenerate with ``pytest --update-golden`` and review the git diff.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import random
 from pathlib import Path
@@ -28,6 +29,14 @@ from specprism.extractors.openapi import OpenAPI, OpenAPIConfig, UsageRule, extr
 ROOT = Path(__file__).parent.parent
 GOLDEN = Path(__file__).parent / "golden" / "openapi"
 CASES = sorted(p.name for p in GOLDEN.iterdir() if p.is_dir() and (p / "input.yaml").exists())
+
+
+# Golden cases that refer to a file on purpose that is not there: they must say so.
+WARNS = {"schemas": r"\$ref other\.yaml#/components/schemas/Foo not followed"}
+
+
+def _warns(case: str) -> contextlib.AbstractContextManager[object]:
+    return pytest.warns(UserWarning, match=WARNS[case]) if case in WARNS else contextlib.nullcontext()
 
 
 def _check_golden(path: Path, actual: str, update: bool) -> None:
@@ -56,14 +65,17 @@ def _spec(schemas: dict[str, Any], **extra: Any) -> dict[str, Any]:
 @pytest.mark.parametrize("case", CASES)
 def test_golden_extract(case: str, update_golden: bool) -> None:
     d = GOLDEN / case
-    doc = extract_file(d / "input.yaml", _config(d))
+    with _warns(case):
+        doc = extract_file(d / "input.yaml", _config(d))
     _check_golden(d / "expected.yaml", dump(doc), update_golden)
 
 
 @pytest.mark.parametrize("case", CASES)
 def test_diff_with_itself_is_empty(case: str) -> None:
     d = GOLDEN / case
-    assert diff(extract_file(d / "input.yaml", _config(d)), extract_file(d / "input.yaml", _config(d))) == []
+    with _warns(case):
+        a, b = extract_file(d / "input.yaml", _config(d)), extract_file(d / "input.yaml", _config(d))
+    assert diff(a, b) == []
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -77,9 +89,10 @@ def test_extraction_ignores_mapping_order(case: str) -> None:
 
     d = GOLDEN / case
     spec = load_spec(d / "input.yaml")
-    expected = dump(_doc(spec, _config(d)))
-    for seed in range(3):
-        assert dump(_doc(shuffle(spec, random.Random(seed)), _config(d))) == expected
+    with _warns(case):
+        expected = dump(_doc(spec, _config(d)))
+        for seed in range(3):
+            assert dump(_doc(shuffle(spec, random.Random(seed)), _config(d))) == expected
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +318,7 @@ def test_load_json_and_reject_non_openapi(tmp_path: Path) -> None:
     assert extract_file(tmp_path / "s.json").get("api:schemas/S").attrs["minimum"] == 1e5
 
     (tmp_path / "old.yaml").write_text("swagger: '2.0'\n")
-    with pytest.raises(ValueError, match="not an OpenAPI 3.x document"):
+    with pytest.raises(ValueError, match="Swagger 2.0 is not supported: convert it to OpenAPI 3"):
         load_spec(tmp_path / "old.yaml")
 
 

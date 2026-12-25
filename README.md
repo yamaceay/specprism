@@ -22,7 +22,8 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
   reason, but no longer fail the check.
 - **Spec ↔ code drift.** Link a schema to the model behind it, and
   specprism reports where the two disagree (`amount: integer` in the spec,
-  `Decimal` in the code).
+  `Decimal` in the code). The code's side comes from your framework's own
+  export (JSON Schema or OpenAPI), or from rules or your own reader.
 - **Works where you already are.** Compares git revisions without a
   checkout, writes Markdown for PR comments and SARIF for code scanning, and
   exits non-zero for CI.
@@ -35,6 +36,11 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
 | Python | statically (never imported), driven by rules; built-in presets for Pydantic, dataclasses and Typer |
 | JSON Schema | a schema or a bundle with `$defs`, such as the export of Pydantic, msgspec or marshmallow models |
 | a tree file | written by your own script, in any language (the format `specprism extract` writes) |
+
+Swagger 2.0 is not supported yet: convert it to OpenAPI 3 first (for example
+with [swagger2openapi](https://github.com/Mermade/oas-kit)). Reading it
+directly is [issue #54](https://github.com/yamaceay/specprism/issues/54);
+help is welcome.
 
 Other code languages (through tree-sitter), protobuf and SQL schemas are
 planned, not yet available. To compare code with its spec, the cheapest
@@ -102,9 +108,15 @@ specprism check --base origin/main  # your working tree vs main
 version: 1
 sources:
   - {namespace: api, extractor: openapi, path: openapi.yaml}
-  - {namespace: code, extractor: pyrules, include: ["src/**/*.py"], rules: [preset:pydantic]}
+  - {namespace: impl, extractor: jsonschema, path: build/models.schema.json}
 knowhow: knowhow/                   # *.knowhow.yaml files
 ```
+
+`build/models.schema.json` is your models' own JSON Schema export (one
+build step; for Pydantic, `models_json_schema`), so inheritance, aliases,
+constraints and enums come out exactly. Without a build step, the `pyrules`
+extractor reads Python statically instead; see
+[Writing a reader](https://github.com/yamaceay/specprism/blob/main/docs/architecture.md#writing-a-reader).
 
 When `check` fails, either fix the change or explain it in `knowhow/`:
 

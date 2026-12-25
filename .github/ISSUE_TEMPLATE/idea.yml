@@ -1,0 +1,16 @@
+name: Idea or request
+description: A format to read, a check, or something that would make specprism fit your setup
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: Your setup and the problem, before any solution
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: Many needs are met by configuration (profiles, rules, know-how) or by a reader of your own; say if you tried that

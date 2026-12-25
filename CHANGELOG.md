@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## 0.9.1 (2026-12-25)
+## Unreleased
 
 ### Added
 
@@ -21,6 +21,10 @@ while the version is 0.x, minor versions may change formats.
     points to, so an inline `enum` is compared with the referenced schema's
     `enum` (before, the referenced side seemed to have none). Its `type`
     agrees if it matches by name (`Money`) or through the ref (`string`).
+
+## 0.9.1 (2026-12-25)
+
+### Fixed
 
 - OpenAPI specs split across files: a `$ref` into another file
   (`./schemas/Pet.yaml`, `../common/Error.yaml#/Error`) was kept as a string,

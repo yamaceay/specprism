@@ -13,3 +13,4 @@ is not edited once accepted: a later record supersedes it.
 | [0004](0004-ai-drafting-is-an-experimental-extra.md) | AI drafting is an experimental, opt-in extra outside the core | superseded by 0006 |
 | [0005](0005-derived-attrs.md) | Derived attrs: computed facts live in the tree, marked with `@` | accepted |
 | [0006](0006-ai-integration-through-mcp.md) | AI integration through MCP, not built-in drafting | accepted |
+| [0007](0007-readers.md) | Readers: standard exports first, rules second, your own third | accepted |

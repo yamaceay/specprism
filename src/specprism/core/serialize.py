@@ -106,6 +106,32 @@ def dump_obj(data: Any) -> str:
 
 
 HEADER = "$specprism"
+IR_VERSION = 1                     # the format version this specprism writes (header key ``ir``)
+IR_VERSIONS = (1,)                 # the versions it reads
+
+_SCALAR = {"type": ["string", "number", "integer", "boolean", "null"]}
+IR_SCHEMA: dict[str, Any] = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "specprism tree file (ir format 1)",
+    "type": "object",
+    "required": [HEADER],
+    "properties": {HEADER: {"type": "object", "required": ["ir"],
+                            "properties": {"ir": {"enum": list(IR_VERSIONS)}}}},
+    "additionalProperties": {"$ref": "#/$defs/node"},
+    "$defs": {"node": {
+        "type": "object",
+        "required": ["kind"],
+        "additionalProperties": False,
+        "properties": {
+            "kind": {"type": "string", "minLength": 1},
+            "ordered": {"type": "boolean"},
+            "attrs": {"type": "object",
+                      "additionalProperties": {"anyOf": [_SCALAR, {"type": "array", "items": _SCALAR}]}},
+            "children": {"type": "object", "additionalProperties": {"$ref": "#/$defs/node"}},
+            "source": {"type": "string", "pattern": ":[0-9]+(-[0-9]+)?$", "description": "file:line[-end]"},
+        },
+    }},
+}
 
 
 def dump(doc: Document, *, with_source: bool = False, derived: bool = True,

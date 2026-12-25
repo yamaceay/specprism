@@ -371,7 +371,61 @@ components.
 ### Spec ↔ code drift
 
 An `equivalence` with `map` or `compare` says that two nodes of **one
-revision** must agree, e.g. an OpenAPI schema and the Pydantic model behind it:
+revision** must agree, e.g. an OpenAPI schema and the model behind it.
+
+**The code's side, from its own export.** Most frameworks export their
+models as JSON Schema or OpenAPI, and that export knows inheritance,
+aliases, constraints and enums exactly. Add the export to the build and read
+it as a source:
+
+```python
+# scripts/export_models.py: Pydantic v2
+import json
+from pathlib import Path
+from pydantic.json_schema import models_json_schema
+from app.models import Payment, Refund
+
+_, schema = models_json_schema([(m, "validation") for m in (Payment, Refund)])
+Path("build/models.schema.json").write_text(json.dumps(schema, indent=1))
+```
+
+```yaml
+# specprism.yaml
+sources:
+  - {namespace: api, extractor: openapi, path: openapi.yaml}
+  - {namespace: impl, extractor: jsonschema, path: build/models.schema.json}
+```
+
+```yaml
+# knowhow/models.knowhow.yaml
+  - id: models
+    kind: equivalence
+    a: "api:schemas/{model}"
+    b: "impl:schemas/{model}"
+    require: [a]                     # every spec schema needs a model
+    map: {properties: properties}
+    compare: [type, required, nullable, enum, minimum, maximum, minLength, maxLength, pattern]
+  - id: model-shape
+    kind: equivalence
+    a: "api:schemas/{model}"
+    b: "impl:schemas/{model}"
+    compare: [additionalProperties]  # extra="forbid" exports additionalProperties: false
+```
+
+`specprism check` (no `--base`) then reports where they disagree, e.g.
+`amountCents maximum: 500 → 100000` or `status enum: [new, paid, void] →
+[new, paid]`. An export of the framework's OpenAPI (FastAPI's `app.openapi()`,
+drf-spectacular, springdoc) works the same way as a second `openapi` source,
+and also covers routes: link `api:endpoints/{op}` with `impl:endpoints/{op}`
+and `require: [a, b]` to report routes and status codes on one side only.
+The export only exists after the build: check it within one revision, or
+commit it to compare it across revisions.
+
+**Without a build step**, the `pyrules` extractor reads Python statically
+(section 6); its Pydantic preset reads fields written in the class body, not
+inherited fields, alias generators or `Field` constraints. For code no
+export or rule describes, write the tree yourself: see "Writing a reader"
+in the architecture docs. The entry below links such a model:
 
 ```yaml
   - id: payment-model
@@ -414,7 +468,9 @@ in `api:endpoints/GET ~1payments~1{{id}}`). `require` lists the sides whose
 nodes need a counterpart: the default is both for an entry without captures
 and neither with them, as many models have no counterpart. `*` is not allowed
 in drift checks. Without `map`, the linked nodes are compared with each other. Attrs other than `type` use the project's diff comparators
-(section 7), and an absent attr reads as `false`.
+(section 7), and an absent attr means its default: `false` for flags, `true`
+for `additionalProperties`. When only one side is a `ref`, its attrs are read
+through the schema it points to.
 A drift check does not explain changes between revisions. To accept a
 finding, use know-how as for any change (`suppress` or `known_change` on the
 `b` selector), or change its severity in the policy.

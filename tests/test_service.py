@@ -38,7 +38,7 @@ def test_diff_is_the_structural_diff_only() -> None:
 
 def test_extract_and_show() -> None:
     doc, header = service.extract(V2)
-    assert doc.get("api:schemas/Payment") is not None and set(header) == {"fingerprint"}
+    assert doc.get("api:schemas/Payment") is not None and set(header) == {"ir", "fingerprint"}
     assert service.show("api:schemas/Payment", V2).kind == "openapi.schema"
     with pytest.raises(ValueError, match="no such node"):
         service.show("api:schemas/Nope", V2)

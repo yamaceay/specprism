@@ -127,6 +127,32 @@ reasons and notes of the know-how that matched. A `Verdict` holds the
 findings, the violated `expect` entries and `fail_on`; `verdict.ok` decides
 the exit code.
 
+## Writing a reader
+
+specprism compares trees; a reader turns a codebase into one
+([ADR 0007](adr/0007-readers.md)). Pick the cheapest way that describes the
+code; the work grows only with how unusual the code is:
+
+| the code | the reader | work |
+|----------|------------|------|
+| a framework that exports OpenAPI (FastAPI, drf-spectacular, springdoc, NestJS…) | an `openapi` source on the export | one build step |
+| models that export JSON Schema (Pydantic, msgspec, marshmallow…) | a `jsonschema` source on the export | one build step |
+| Python read statically, conventional patterns | `pyrules` with a preset | none |
+| Python with project-specific patterns | `pyrules` rules | one rule per pattern |
+| anything else, any language | a script that writes an `ir` file | the lines your quirks need |
+| a format of its own, reused across projects | an extractor plugin (below) | a small package |
+
+Whatever the route, attrs that describe data use the shared vocabulary:
+JSON Schema keyword names, an absent attr meaning its default
+(`core/vocabulary.py`, MCP `specprism://docs/vocabulary`). Then know-how
+`equivalence` entries compare the code with the spec with no mapping.
+
+An `ir` file is what `specprism extract` writes: a `$specprism: {ir: 1}`
+header, then one namespace (renamed to the source's namespace). Its JSON
+Schema is `specprism.core.serialize.IR_SCHEMA` (MCP
+`specprism://schema/ir`). specprism reads every format version it has
+published, at least until 1.0.
+
 ## Extension points
 
 | to add | implement | register under | example |
@@ -195,6 +221,25 @@ dotenv = "my_package.dotenv:DotEnv"
 # specprism.yaml
 sources:
   - {namespace: env, extractor: dotenv, path: .env.example}
+```
+
+And its test, with `specprism.testing` (files in memory, the tree as
+`extract` would write it, a diff when it differs):
+
+```python
+from specprism.testing import assert_tree, extract
+
+
+def test_dotenv() -> None:
+    node = extract(DotEnv(), {".env.example": "# web\nPORT=8080\n"}, path=".env.example", namespace="env")
+    assert_tree(node, """
+        kind: dotenv.namespace
+        children:
+          vars:
+            kind: dotenv.group
+            children:
+              PORT: {kind: dotenv.var, attrs: {default: "8080"}}
+    """)
 ```
 
 Rules for extractors:

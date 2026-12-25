@@ -7,9 +7,32 @@ while the version is 0.x, minor versions may change formats.
 
 ### Added
 
+- Two sources for reading code through what it exports, not its source
+  ([ADR 0007](docs/adr/0007-readers.md): standard exports first, rules second,
+  your own reader third; the work grows only with how unusual the code is):
+  - `jsonschema`: a JSON Schema file or a bundle with `$defs`, such as the
+    export of Pydantic, msgspec or marshmallow models, read like an OpenAPI
+    spec's components. On a Pydantic model with inheritance,
+    `alias_generator=to_camel`, `Field(ge=, le=)`, an `Enum`, a `Literal` and
+    `extra="forbid"`, drift against the spec reports exactly the four planted
+    mismatches, with no false alarms.
+  - `ir`: a tree file written by your own script, in any language: the format
+    `specprism extract` writes. The format is versioned (`$specprism: {ir: 1}`;
+    specprism reads every version it has published, at least until 1.0) and
+    its JSON Schema is published (MCP: `specprism://schema/ir`).
+- `specprism.testing` for reader authors: files in memory (`MemFiles`),
+  `extract` and `assert_tree` (a diff when the tree differs).
+- "Writing a reader" in the architecture docs; the Tutorial leads spec ↔ code
+  drift with the framework's own export.
 - The vocabulary readers share, written down: attrs that describe data use
   JSON Schema keyword names, and an absent attr means the keyword's default.
   In the architecture docs and at the MCP resource `specprism://docs/vocabulary`.
+
+### Changed
+
+- `specprism extract` writes the format version in the header
+  (`$specprism: {ir: 1, fingerprint: …}`). Stored baselines without it are
+  read as before.
 
 ### Fixed
 

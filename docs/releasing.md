@@ -10,7 +10,7 @@ also run by hand.
 |---|---|
 | `scripts/bump.sh VERSION` (e.g. `0.6.0`, `0.6.0rc1`) | sets the version, moves pinned install commands, opens the changelog section, refreshes `uv.lock` |
 | `scripts/changelog.sh [VERSION]` | prints a version's changelog section |
-| `scripts/tag.sh [-y]` | checks master and the changelog, then tags `vVERSION` and pushes the tag |
+| `scripts/tag.sh [-y]` | checks main and the changelog, then tags `vVERSION` and pushes the tag |
 | `scripts/pypi.sh [--test\|--publish]` | builds `dist/`, checks it (twine, source contents, the installed wheel), optionally uploads |
 | `scripts/release.sh [VERSION]` | publishes the GitHub release: link to the release pull request, changelog section, `dist/` files |
 
@@ -19,7 +19,7 @@ also run by hand.
 1. On a branch, run `scripts/bump.sh 0.6.0`, finish the changelog section
    (with an **Upgrading:** note when baselines must be re-extracted) and open
    a pull request with only the release in it.
-2. After it is merged, on an up-to-date master: `scripts/tag.sh`.
+2. After it is merged, on an up-to-date main: `scripts/tag.sh`.
 3. Approve the `pypi` environment in the workflow run if it asks.
 
 A version on PyPI cannot be replaced: if something is wrong after the upload,

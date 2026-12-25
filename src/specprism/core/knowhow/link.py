@@ -91,3 +91,13 @@ def relative(path: str) -> tuple[str, ...]:
 def below(sel: Selector, path: str) -> Selector:
     """*sel* extended by the child path *path*."""
     return Selector(sel.namespace, (*sel.segments, *relative(path)))
+
+
+def effective(doc: Document, node: Node) -> Node:
+    """*node* as its ``ref`` chain makes it: the targets' attrs and children, its own winning."""
+    attrs, children, seen = dict(node.attrs), dict(node.children), set()
+    while isinstance(ref := attrs.get("ref"), str) and ref not in seen and (target := doc.get(ref)):
+        seen.add(ref)
+        del attrs["ref"]
+        attrs, children = {**target.attrs, **attrs}, {**target.children, **children}
+    return node.model_copy(update={"attrs": attrs, "children": children})

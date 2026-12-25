@@ -27,8 +27,13 @@ Steps, for each entry:
    ``pair_by`` attr they have (a string), else by name; a member on one side
    only is a drift ``removed`` or ``added``.
 3. **Compare.**  ``type`` goes through the type map, other attrs through the
-   project's diff comparators; an absent attr and ``false`` read the same, as
-   extractors drop false flags.
+   project's diff comparators.  An absent attr means its default (see
+   vocabulary.py): ``false`` for flags, so ``required: false`` and nothing
+   agree, but ``true`` for ``additionalProperties``, so ``false`` and nothing
+   differ.  When only one side is a ``ref``, that side's attrs are read
+   through what it points to, so an inline ``enum`` meets the referenced
+   schema's ``enum``; its ``type`` agrees if it matches by name (``Money``)
+   or through the ref (``string``).
 
 Findings are :class:`~..diff.Change` records with ``drift`` set to the entry
 id, located at the ``b`` side (``modified``: ``old`` is the value under ``a``,
@@ -43,7 +48,8 @@ from ..compare import DEFAULT, DiffOptions
 from ..diff import Change, Op
 from ..ir import AttrValue, Document, Node
 from ..selector import Selector
-from .link import below, link
+from ..vocabulary import absent
+from .link import below, effective, link
 from .model import Equivalence, Knowhow
 
 
@@ -101,14 +107,17 @@ class _Check:
 
     def _compare(self, node_a: Node, sel_b: Selector, node_b: Node) -> Iterator[Change]:
         """Step 3: one ``modified`` finding per compared attr that differs."""
+        through = (node_a, node_b)
+        if ("ref" in node_a.attrs) != ("ref" in node_b.attrs):
+            through = effective(self.doc, node_a), effective(self.doc, node_b)
         for attr in self.e.compare:
             if attr == "type":
                 type_map = self.e.type_map
-                same = type_map.same(node_a, node_b)
+                same = type_map.same(node_a, node_b) or type_map.same(*through)    # by name, or by what it is
                 old, new = str(type_map.spelling(node_a)) or None, str(type_map.spelling(node_b)) or None
             else:
-                old, new = node_a.attrs.get(attr), node_b.attrs.get(attr)
-                same = self.options.same(sel_b, attr, _flag(old), _flag(new))
+                old, new = _value(through[0], attr), _value(through[1], attr)
+                same = self.options.same(sel_b, attr, old, new)
             if not same:
                 yield Change(op="modified", selector=str(sel_b), kind=node_b.kind, attr=attr, old=old, new=new,
                              source_a=node_a.source, source_b=node_b.source, drift=self.e.id)
@@ -123,6 +132,9 @@ class _Check:
         return node
 
 
-def _flag(v: AttrValue) -> AttrValue:
-    """``false`` reads as absent: extractors drop false flags."""
-    return None if v is False else v
+def _value(node: Node, attr: str) -> AttrValue:
+    """*attr* of *node*, an absent one read as its default; a false flag reads as absent."""
+    if attr not in node.attrs:
+        return None if attr in node.children else absent(attr)    # a sub-schema, not a value
+    v = node.attrs[attr]
+    return None if v is False and absent(attr) is None else v

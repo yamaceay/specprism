@@ -5,7 +5,22 @@ while the version is 0.x, minor versions may change formats.
 
 ## Unreleased
 
+### Added
+
+- The vocabulary readers share, written down: attrs that describe data use
+  JSON Schema keyword names, and an absent attr means the keyword's default.
+  In the architecture docs and at the MCP resource `specprism://docs/vocabulary`.
+
 ### Fixed
+
+- Drift checks compare what attrs mean:
+  - an absent attr means its default, so `additionalProperties: false` on one
+    side and nothing on the other now differ (`required: false` and nothing
+    still agree);
+  - when only one side is a `ref`, its attrs are read through the schema it
+    points to, so an inline `enum` is compared with the referenced schema's
+    `enum` (before, the referenced side seemed to have none). Its `type`
+    agrees if it matches by name (`Money`) or through the ref (`string`).
 
 - OpenAPI specs split across files: a `$ref` into another file
   (`./schemas/Pet.yaml`, `../common/Error.yaml#/Error`) was kept as a string,

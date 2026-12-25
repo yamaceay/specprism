@@ -84,6 +84,24 @@ These types are what the parts exchange. They are Pydantic models.
 A `Document` is a root node whose children are namespaces;
 `Document.get(selector)` finds a node, `Document.walk()` visits all.
 
+### The vocabulary (`core/vocabulary.py`)
+
+Attrs that describe data use JSON Schema 2020-12 keyword names, as the
+OpenAPI extractor emits them: `type`, `format`, `enum` (`const` becomes a
+one-value `enum`), `minimum`, `maximum`, `exclusiveMinimum`,
+`exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `multipleOf`,
+`minItems`, `maxItems`, `additionalProperties` (when boolean) and `nullable`.
+On members: `required: true`, and `alias` for the wire name when it differs
+from the member's name. `type` may be spelled in the reader's own language
+(`int`, `Decimal`); know-how's type map translates it.
+
+An attr at its default is left out, so an absent attr means its default:
+false for flags (`required`, `nullable`), true for `additionalProperties`,
+0 for `minLength`, `minItems` and `minProperties`. A reader that follows
+these names can be compared with an OpenAPI spec by know-how `equivalence`
+entries, with no mapping of its own. MCP clients read the same text at
+`specprism://docs/vocabulary`.
+
 ### Selectors (`core/selector.py`)
 
 `namespace:seg/seg/...`, where segments are child names. Inside a segment,

@@ -148,6 +148,7 @@ from ..core.config import Source
 from ..core.gitio import Files
 from ..core.ir import AttrValue, Document, Node, SourceRef
 from ..core.selector import Selector, match, parse_pattern
+from ..core.vocabulary import FALSE_BY_DEFAULT, is_default
 
 PRODUCER = "openapi@1"
 GROUP = "openapi.group"
@@ -165,12 +166,6 @@ SUBSCHEMA_MAPS = frozenset({"properties", "patternProperties", "dependentSchemas
 VARIANTS = ("oneOf", "anyOf", "allOf")
 STRUCTURAL = SUBSCHEMA | SUBSCHEMA_MAPS | {*VARIANTS, "prefixItems"}
 
-FALSE_BY_DEFAULT = frozenset({"deprecated", "nullable", "readOnly", "writeOnly", "uniqueItems",
-                              "required", "allowEmptyValue", "allowReserved",
-                              "exclusiveMinimum", "exclusiveMaximum"})
-ANY_BY_DEFAULT = frozenset({"additionalProperties", "unevaluatedProperties", "additionalItems",
-                            "unevaluatedItems", "items", "propertyNames"})   # true / {} = absent
-ZERO_BY_DEFAULT = frozenset({"minLength", "minItems", "minProperties"})
 SORTED = frozenset({"type", "tags", "requires"})
 PROSE = frozenset({"title", "description"})
 TYPES = frozenset({"array", "boolean", "integer", "null", "number", "object", "string"})
@@ -536,7 +531,7 @@ class _Extractor:
                 body = self._flatten_allof(body, expand=bool(canon.expand_refs))
             if "$ref" in body and not ref:                       # folded onto a $ref member
                 return self._schema(kind, name, body, sel)
-            body = {k: v for k, v in body.items() if not _is_default(k, v)}
+            body = {k: v for k, v in body.items() if not is_default(k, v)}
 
             props = body.get("properties") if isinstance(body.get("properties"), dict) else {}
             required = set(body.get("required") or ()) if isinstance(body.get("required"), list) else set()
@@ -815,13 +810,6 @@ def _segments(ref: str) -> list[str] | None:
     if not ref.startswith("#/"):
         return None
     return [unquote(s).replace("~1", "/").replace("~0", "~") for s in ref[2:].split("/")]
-
-
-def _is_default(key: str, v: Any) -> bool:
-    """True if schema keyword *key* is set to the value it has when absent."""
-    if key in ANY_BY_DEFAULT:
-        return v is True or (isinstance(v, dict) and not v)
-    return key in ZERO_BY_DEFAULT and type(v) is int and v == 0
 
 
 def _str_keys(v: Any) -> Any:

@@ -20,6 +20,8 @@ while the version is 0.x, minor versions may change formats.
   compares nullability, so it was reported twice.
 - `SECURITY.md` (private vulnerability reporting), issue templates, and
   "good first issue" pointers in CONTRIBUTING.
+- The README explains the name: a short "Why know-how?" note under the
+  feature list.
 
 This release mainly brings the README above to the PyPI project page.
 

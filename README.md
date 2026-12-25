@@ -28,6 +28,14 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
   checkout, writes Markdown for PR comments and SARIF for code scanning, and
   exits non-zero for CI.
 
+**Why "know-how"?** Every team knows things about its API that the spec
+doesn't say: this field was renamed on purpose, that endpoint is internal,
+this change was announced to clients months ago. "Annotations" undersells
+it, and "expertise" sounds grand: it is your team's specific knowledge of
+why a change is fine, written into the repo next to the spec and reviewed
+like code. specprism fails CI only on breaking changes nobody has explained,
+and `knowhow lint` flags an explanation that matches no real change.
+
 **What it reads today**
 
 | source | how |

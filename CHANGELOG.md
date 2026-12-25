@@ -3,13 +3,25 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.10.1 (2026-12-25)
 
 ### Changed
 
 - A Swagger 2.0 document now fails with "Swagger 2.0 is not supported:
   convert it to OpenAPI 3 first" instead of "not an OpenAPI 3.x document".
   The README says so too.
+
+### Documentation
+
+- The README's project example and runnable demo read the code through the
+  models' JSON Schema export (the `jsonschema` source), the recommended route;
+  `examples/spec-and-code/` shows it next to the static `pyrules` route.
+- Spec ↔ code `compare` lists no longer include `nullable`: `type` already
+  compares nullability, so it was reported twice.
+- `SECURITY.md` (private vulnerability reporting), issue templates, and
+  "good first issue" pointers in CONTRIBUTING.
+
+This release mainly brings the README above to the PyPI project page.
 
 ## 0.10.0 (2026-12-25)
 

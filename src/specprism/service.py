@@ -30,7 +30,7 @@ from .core.gitio import Files, classify, files_at
 from .core.ir import Document, Node
 from .core.knowhow import Issue, Knowhow, KnownChange, drift, entry_ids, lint, stale
 from .core.policy import Policy, Verdict, judge
-from .core.serialize import read
+from .core.serialize import IR_VERSION, read
 from .extractors import build, fingerprint
 from .extractors.pyrules import Hit, corpus, hits
 from .extractors.pyrules.model import RuleFile
@@ -188,7 +188,7 @@ def extract(spec: Path | None = None, config: Path | None = None, rev: str | Non
             tuning: Tuning = Tuning()) -> tuple[Document, dict[str, Any]]:
     """The canonical tree, and the header that makes it a stored baseline."""
     found = single(spec, config, rev, tuning)
-    header: dict[str, Any] = {"fingerprint": fingerprint(found)}
+    header: dict[str, Any] = {"ir": IR_VERSION, "fingerprint": fingerprint(found)}
     if not _is_baseline(found, rev) and (ids := _ids(None, found, files_at(found.root, rev))):
         header["knowhow"] = sorted(ids)
     return load(found, rev), header

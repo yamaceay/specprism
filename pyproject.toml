@@ -42,6 +42,8 @@ specprism = "specprism.cli:main"
 [project.entry-points."specprism.extractors"]
 openapi = "specprism.extractors.openapi:OpenAPI"
 pyrules = "specprism.extractors.pyrules:PyRules"
+jsonschema = "specprism.extractors.jsonschema:JSONSchema"
+ir = "specprism.extractors.ir:IR"
 
 [project.entry-points."specprism.cli"]
 mcp = "specprism.mcp:app"

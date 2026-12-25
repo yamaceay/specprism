@@ -33,10 +33,14 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
 |---|---|
 | OpenAPI 3.0 / 3.1 | every path, operation, parameter, schema and `$ref` |
 | Python | statically (never imported), driven by rules; built-in presets for Pydantic, dataclasses and Typer |
+| JSON Schema | a schema or a bundle with `$defs`, such as the export of Pydantic, msgspec or marshmallow models |
+| a tree file | written by your own script, in any language (the format `specprism extract` writes) |
 
 Other code languages (through tree-sitter), protobuf and SQL schemas are
-planned, not yet available. Readers are plugins, so you can add your own:
-see [Architecture and extending](https://github.com/yamaceay/specprism/blob/master/docs/architecture.md#an-extractor).
+planned, not yet available. To compare code with its spec, the cheapest
+reader is usually the framework's own export; for code that no export or rule
+describes, write the tree yourself or ship a plugin: see
+[Writing a reader](https://github.com/yamaceay/specprism/blob/master/docs/architecture.md#writing-a-reader).
 
 ## Tried on Stripe, OpenAI, GitHub and APIs.guru
 

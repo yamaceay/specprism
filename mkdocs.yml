@@ -56,6 +56,7 @@ nav:
           - 0004 AI drafting (superseded): adr/0004-ai-drafting-is-an-experimental-extra.md
           - 0005 Derived attrs: adr/0005-derived-attrs.md
           - 0006 AI through MCP: adr/0006-ai-integration-through-mcp.md
+          - 0007 Readers: adr/0007-readers.md
   - Project:
       - Changelog: changelog.md
       - Contributing: contributing.md

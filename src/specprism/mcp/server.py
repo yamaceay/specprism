@@ -21,7 +21,7 @@ from ..core import selector, vocabulary
 from ..core.config import FILENAME, Project
 from ..core.knowhow import Knowhow
 from ..core.policy import Policy
-from ..core.serialize import dump_obj
+from ..core.serialize import IR_SCHEMA, dump_obj
 from ..extractors.pyrules.model import RuleFile
 from . import prompts
 from .tools import TOOLS, Tools
@@ -36,7 +36,7 @@ revisions or spec files); inspect nodes with `show` and `list_nodes`. Before
 saving a know-how entry, run `validate_knowhow`; before saving a pyrules rule,
 run `test_rules` and `lint_rules`. Every tool is read-only: save files with
 your own tools, after the user agrees. Formats: specprism://schema/knowhow,
-specprism://schema/rules, specprism://schema/policy, specprism://docs/selectors,
+specprism://schema/rules, specprism://schema/policy, specprism://schema/ir, specprism://docs/selectors,
 specprism://docs/vocabulary.
 """
 
@@ -51,6 +51,8 @@ def create(root: Path) -> MCPServer:
     texts = {f"schema/{name}": ("application/schema+json", f"JSON Schema of a {name} file",
                                 json.dumps(model.model_json_schema(), indent=1))
              for name, model in (("knowhow", Knowhow), ("rules", RuleFile), ("policy", Policy))}
+    texts["schema/ir"] = ("application/schema+json", "JSON Schema of a tree file (the ir source; extract's output)",
+                          json.dumps(IR_SCHEMA, indent=1))
     texts["docs/selectors"] = ("text/markdown", "Selector and pattern syntax, with escaping", selector.__doc__ or "")
     texts["docs/vocabulary"] = ("text/markdown", "The attr names readers share, and what an absent attr means",
                                 vocabulary.__doc__ or "")

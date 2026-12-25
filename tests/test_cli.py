@@ -161,7 +161,7 @@ def test_project_check_against_revisions(repo: Path) -> None:
     (repo / "knowhow/payments.knowhow.yaml").unlink()
     assert "❌" in run("check", "--base", "HEAD", code=1)
     run("check", "--base", "nope-rev", code=2)
-    assert run("extract", "--rev", "HEAD").startswith("$specprism:\n  fingerprint: ")
+    assert run("extract", "--rev", "HEAD").startswith("$specprism:\n  ir: 1\n  fingerprint: ")
     assert "version: 1.0.0" in run("show", "api", "--rev", "HEAD")
     assert run("knowhow", "stale", "--base", "HEAD") == ""
 

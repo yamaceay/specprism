@@ -3,6 +3,13 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Added
+
+- `bench/oasdiff.sh`: oasdiff on the pairs a benchmark checked, next to
+  specprism's verdicts (see the case study "specprism and oasdiff").
+
 ## 0.8.0 (2026-12-25)
 
 ### Added

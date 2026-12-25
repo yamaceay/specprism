@@ -59,6 +59,8 @@ few hundred MB and take minutes, so CI does not run them, and tests never
 depend on a vendor's spec: when a benchmark finds a problem, the fix comes
 with a small hand-written fixture that shows the pattern. Run them yourself
 when you change the diff, the policy or an extractor, and before a release.
+`bench/oasdiff.sh WORKDIR` runs oasdiff on the pairs one of those benchmarks
+left in WORKDIR, for the comparison in the case studies.
 `bench/apisguru.sh` loads every OpenAPI 3 spec in the APIs.guru directory
 (about 2,000) and checks consecutive versions of each API: run it when you
 change how specs are read.

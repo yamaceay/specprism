@@ -45,6 +45,7 @@ nav:
       - OpenAI: case-studies/openai.md
       - GitHub: case-studies/github.md
       - APIs.guru: case-studies/apisguru.md
+      - specprism and oasdiff: case-studies/oasdiff.md
   - Design:
       - Architecture and extending: architecture.md
       - Decision records:

@@ -51,7 +51,16 @@ data that refers to it (one or both).  References (``ref`` attrs and
 ``discriminator.mapping`` values, as pointers or bare schema names) are
 followed through other components.  Policies use it (``when.context``) to
 judge a change by the direction its data flows; an unused component has
-none.  Being derived, it is not diffed.
+none, and is judged conservatively.  Data the operations don't show, such
+as event payloads sent over a WebSocket, can be declared with ``usage``
+rules: components matching ``match`` get ``used_in`` (and pass it on through
+their references), as if an operation referred to them::
+
+    usage:
+      - match: "api:schemas/LiveSession*"
+        used_in: [output]
+
+Being derived, it is not diffed.
 
 Attrs
 -----
@@ -122,7 +131,7 @@ from typing import Any, Literal
 from urllib.parse import unquote
 
 import yaml
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..core.config import Source
 from ..core.gitio import Files
@@ -199,12 +208,27 @@ PROFILES: dict[str, Canon] = {
 }
 
 
+class UsageRule(BaseModel):
+    """Components matching *match* are used as *used_in* says, as if an operation referred to them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    match: str
+    used_in: list[Literal["input", "output"]] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> UsageRule:
+        parse_pattern(self.match)
+        return self
+
+
 class OpenAPIConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     namespace: str = "api"
     profile: Literal["strict", "standard", "lenient"] = "standard"
     rules: list[CanonRule] = []
+    usage: list[UsageRule] = []
 
     def at(self, sel: Selector) -> Canon:
         """Switches in effect for the node at *sel*."""
@@ -313,8 +337,9 @@ def load_spec(path: str | Path) -> dict[str, Any]:
 
 def extract(spec: Mapping[str, Any], config: OpenAPIConfig | None = None, file: str = "") -> Node:
     """Return the namespace node for an already-loaded OpenAPI document read from *file*."""
-    api = _Extractor(spec, config or OpenAPIConfig(), file).api()
-    _mark_usage(api)
+    config = config or OpenAPIConfig()
+    api = _Extractor(spec, config, file).api()
+    _mark_usage(api, config.usage)
     return api
 
 
@@ -652,8 +677,8 @@ def _attr_name(key: str, body: Mapping[str, Any], sel: Selector) -> str:
     return escaped
 
 
-def _mark_usage(api: Node) -> None:
-    """Set ``@used_in`` on every component reachable from an operation (see "Usage")."""
+def _mark_usage(api: Node, rules: list[UsageRule]) -> None:
+    """Set ``@used_in`` on every component reachable from an operation or a usage rule (see "Usage")."""
     components = {str(Selector(api.name, (group, name))): node
                   for group in COMPONENTS if (g := api.children.get(group))
                   for name, node in g.children.items()}
@@ -693,6 +718,13 @@ def _mark_usage(api: Node) -> None:
     for group, outgoing in (("endpoints", False), ("webhooks", True)):
         for op in api.children[group].children.values() if group in api.children else ():
             operation(op, outgoing)
+    for rule in rules:
+        for sel, node in components.items():
+            if match(rule.match, sel):
+                for direction in rule.used_in:
+                    if direction not in used.setdefault(sel, set()):
+                        used[sel].add(direction)
+                        follow(node, direction)
     for target, directions in used.items():
         components[target].attrs["@used_in"] = sorted(directions)
 

@@ -499,6 +499,21 @@ discriminator mappings) through other components.
   that breaks either side is **breaking**. A component gaining a new user is
   not itself reported as a change.
 
+Data the operations don't show, such as event payloads a client receives
+over a WebSocket, can be given its direction in the OpenAPI source: matching
+components get `used_in`, and pass it on through their references, as if an
+operation referred to them.
+
+```yaml
+sources:
+  - namespace: api
+    extractor: openapi
+    path: openapi.yaml
+    usage:
+      - match: "api:schemas/LiveSession*"   # sent to clients
+        used_in: [output]                    # input, output, or both
+```
+
 To fail on new `enum` values in responses (as some APIs promise), add one rule:
 
 ```yaml

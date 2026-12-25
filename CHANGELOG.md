@@ -3,6 +3,19 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- OpenAPI specs split across files: a `$ref` into another file
+  (`./schemas/Pet.yaml`, `../common/Error.yaml#/Error`) was kept as a string,
+  so changes in that file went unreported. Such refs are now read relative to
+  the file they are in, through the same reader as the spec (a git revision
+  reads them at that revision), and locations name the file they come from.
+  URLs are never fetched; a URL, a missing file or a path outside the project
+  is kept as written, with a warning. Single-file specs extract exactly as
+  before.
+
 ## 0.9.0 (2026-12-25)
 
 ### Added

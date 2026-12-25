@@ -36,8 +36,18 @@ References
 A ``$ref`` to ``#/components/<type>/<name>`` (types above) becomes
 ``attrs.ref = "api:<type>/<name>"`` and the component is emitted once, so a
 change to a shared schema is reported once.  ``$ref`` siblings are kept.
-Other local refs (path items, callbacks, deep pointers) are inlined.  A ref
-that cannot be resolved, or that would recurse, is kept as ``attrs["$ref"]``.
+Other refs (path items, callbacks, deep pointers) are inlined.  A ref that
+cannot be resolved, or that would recurse, is kept as ``attrs["$ref"]``.
+
+Refs into other files (``./schemas.yaml#/Pet``, ``../common/Error.yaml``) are
+read relative to the file they appear in, through the same reader as the spec,
+so a git revision reads them at that revision.  Their content is inlined where
+the ref is written: in the usual layout, ``components: {schemas: {Pet: {$ref:
+./Pet.yaml}}}`` with operations referring to ``#/components/schemas/Pet``, Pet
+is emitted once and a change to ``Pet.yaml`` is reported once; an operation
+that refers to another file directly gets the content at each use.  URLs are
+never fetched; a URL, a path outside the project or a missing file is kept as
+``attrs["$ref"]``, with a warning.
 
 Usage
 -----
@@ -121,6 +131,7 @@ Not recorded: path-item ``summary`` / ``description`` / ``servers`` and
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import warnings
 from collections.abc import Callable, Collection, Iterator, Mapping
@@ -301,6 +312,13 @@ def parse_spec(text: str, name: str = "<spec>") -> dict[str, Any]:
     C1 control characters, usually an encoding slip inside a description, are
     replaced with U+FFFD (with a warning).  Syntax errors name ``file:line:column``.
     """
+    data = _parse(text, name)
+    if not isinstance(data, dict) or not str(data.get("openapi", "")).startswith("3."):
+        raise ValueError(f"{name}: not an OpenAPI 3.x document")
+    return data
+
+
+def _parse(text: str, name: str) -> Any:
     try:
         if name.lower().endswith(".json"):
             data = json.loads(text)
@@ -317,8 +335,6 @@ def parse_spec(text: str, name: str = "<spec>") -> dict[str, Any]:
         mark = e.problem_mark or e.context_mark
         where = f":{mark.line + 1}:{mark.column + 1}" if mark else ""
         raise ValueError(f"{name}{where}: {e.problem or e.context}") from None
-    if not isinstance(data, dict) or not str(data.get("openapi", "")).startswith("3."):
-        raise ValueError(f"{name}: not an OpenAPI 3.x document")
     return data
 
 
@@ -335,16 +351,22 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     return parse_spec(Path(path).read_text(encoding="utf-8"), str(path))
 
 
-def extract(spec: Mapping[str, Any], config: OpenAPIConfig | None = None, file: str = "") -> Node:
-    """Return the namespace node for an already-loaded OpenAPI document read from *file*."""
+def extract(spec: Mapping[str, Any], config: OpenAPIConfig | None = None, file: str = "",
+            read: Callable[[str], str] | None = None) -> Node:
+    """Return the namespace node for an already-loaded OpenAPI document read from *file*.
+
+    *read* reads the files its refs name, by paths joined to *file*'s directory.  They
+    stay inside the reader's root, or inside *file*'s directory if *file* is outside it.
+    """
     config = config or OpenAPIConfig()
-    api = _Extractor(spec, config, file).api()
+    api = _Extractor(spec, config, file, read).api()
     _mark_usage(api, config.usage)
     return api
 
 
 def extract_file(path: str | Path, config: OpenAPIConfig | None = None) -> Document:
-    return Document.new(extract(load_spec(path), config, str(path)), producer=PRODUCER, inputs=[str(path)])
+    api = extract(load_spec(path), config, Path(path).as_posix(), lambda p: Path(p).read_text(encoding="utf-8"))
+    return Document.new(api, producer=PRODUCER, inputs=[str(path)])
 
 
 class OpenAPI:
@@ -356,7 +378,7 @@ class OpenAPI:
         if not source.path:
             raise ValueError(f"source {source.namespace!r}: the openapi extractor needs 'path'")
         config = OpenAPIConfig(namespace=source.namespace, **source.options)
-        return extract(parse_spec(files.read(source.path), source.path), config, source.path)
+        return extract(parse_spec(files.read(source.path), source.path), config, source.path, files.read)
 
 
 # ---------------------------------------------------------------------------
@@ -364,9 +386,14 @@ class OpenAPI:
 # ---------------------------------------------------------------------------
 
 class _Extractor:
-    def __init__(self, spec: Mapping[str, Any], cfg: OpenAPIConfig, file: str) -> None:
-        self.spec, self.cfg, self.ns, self.file = spec, cfg, cfg.namespace, file
-        self._stack: list[str] = []          # refs being inlined (cycle guard)
+    def __init__(self, spec: Mapping[str, Any], cfg: OpenAPIConfig, file: str,
+                 read: Callable[[str], str] | None = None) -> None:
+        self.spec, self.cfg, self.ns, self.file, self.read = spec, cfg, cfg.namespace, file, read
+        self.path = posixpath.normpath(file) if file else ""                  # the spec, as refs name it
+        self.top = posixpath.dirname(self.path) if _outside(self.path) else ""  # refs stay in here
+        self._docs: dict[str, Any] = {self.path: spec}                         # parsed files, by path
+        self._stack: list[str] = []          # refs being inlined, as file#pointer (cycle guard)
+        self._warned: set[str] = set()
 
         schema: Build = partial(self._schema, "openapi.schema")
         content = self._group(self._obj("openapi.media", {"schema": schema}))
@@ -597,9 +624,13 @@ class _Extractor:
 
     # -- references ---------------------------------------------------------
 
+    def _here(self) -> str:
+        """The file being read: the innermost inlined ref's, else the spec's."""
+        return self._stack[-1].partition("#")[0] if self._stack else self.path
+
     def _source(self, raw: Any) -> SourceRef | None:
-        line = getattr(raw, "line", 0)
-        return SourceRef(file=self.file, line=line) if line and self.file else None
+        line, file = getattr(raw, "line", 0), self._here() if self._stack else self.file
+        return SourceRef(file=file, line=line) if line and file else None
 
     @contextmanager
     def _resolved(self, raw: Any, sel: Selector) -> Iterator[tuple[Any, Attrs]]:
@@ -613,14 +644,15 @@ class _Extractor:
         try:
             while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str):
                 rest = {k: v for k, v in raw.items() if k != "$ref"}
-                component = self._component(target)
-                keep = (component and not self.cfg.at(sel).expand_refs) or target in self._stack
-                value = _MISSING if keep else self._pointer(target)
+                key = self._key(target, self._here(), raw)
+                component = self._component(key)
+                keep = (component and not self.cfg.at(sel).expand_refs) or key in self._stack
+                value = _MISSING if keep else self._pointer(key, target, raw)
                 if value is _MISSING:
                     ref = {"ref": component} if component else {"$ref": target}
                     raw = rest
                     break
-                self._stack.append(target)
+                self._stack.append(key)  # type: ignore[arg-type]  # resolved, so not None
                 pushed += 1
                 raw = {**value, **rest} if isinstance(value, dict) else value
             yield raw, ref
@@ -630,33 +662,71 @@ class _Extractor:
     def _peek(self, raw: Any) -> dict[str, Any]:
         """Follow *raw*'s ``$ref`` chain without emitting anything."""
         seen: set[str] = set()
-        while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str) and target not in seen:
-            seen.add(target)
-            value = self._pointer(target)
-            if not isinstance(value, dict):
+        here = self._here()
+        while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str):
+            key = self._key(target, here, raw)
+            if key is None or key in seen or not isinstance(value := self._pointer(key, target, raw), dict):
                 break
+            seen.add(key)
+            here = key.partition("#")[0]
             raw = {**value, **{k: v for k, v in raw.items() if k != "$ref"}}
         return raw if isinstance(raw, dict) else {}
 
-    def _pointer(self, ref: str) -> Any:
-        """Target of a local JSON-Pointer ref, or ``_MISSING``."""
-        if (segs := _segments(ref)) is None:
+    def _key(self, ref: str, here: str, at: Any) -> str | None:
+        """*ref*, written in file *here*, as ``file#pointer``; None (with a warning) if it is not followed."""
+        path, _, frag = ref.partition("#")
+        if not path:
+            return f"{here}#{frag}"
+        file = posixpath.normpath(posixpath.join(posixpath.dirname(here), unquote(path)))
+        if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", path):
+            return self._skip(ref, at, "URLs are not fetched")
+        inside = file.startswith(self.top.rstrip("/") + "/") if self.top else not _outside(file)
+        return f"{file}#{frag}" if inside else self._skip(ref, at, "outside the project")
+
+    def _pointer(self, key: str | None, ref: str, at: Any) -> Any:
+        """Target of the ref *key* (``file#/a/b``), or ``_MISSING``."""
+        if key is None:
             return _MISSING
-        node: Any = self.spec
+        file, _, frag = key.partition("#")
+        if file not in self._docs:
+            try:
+                if self.read is None:
+                    raise FileNotFoundError("no files to read")
+                self._docs[file] = _parse(self.read(file), file)
+            except OSError as e:
+                self._docs[file] = _MISSING
+                self._skip(ref, at, f"{file} not read ({e.strerror or e})")
+        node = self._docs[file]
+        segs = [] if not frag else _segments(f"#{frag}")
+        if node is _MISSING or segs is None:
+            return _MISSING
         for seg in segs:
             if isinstance(node, dict):
                 node = next((v for k, v in node.items() if str(k) == seg), _MISSING)
             elif isinstance(node, list) and seg.isdigit() and int(seg) < len(node):
                 node = node[int(seg)]
             else:
-                return _MISSING
+                node = _MISSING
+                break
+        if node is _MISSING and file != self.path:
+            self._skip(ref, at, f"#{frag} not found in {file}")
         return node
 
-    def _component(self, ref: str) -> str | None:
-        """``api:<type>/<name>`` if *ref* names an existing emitted component."""
-        segs = _segments(ref)
+    def _skip(self, ref: str, at: Any, why: str) -> None:
+        """Warn once that *ref* is not followed."""
+        src = self._source(at)
+        message = f"{f'{src.file}:{src.line}' if src else self._here()}: $ref {ref} not followed: {why}"
+        if message not in self._warned:
+            self._warned.add(message)
+            warnings.warn(message, stacklevel=2)
+        return None
+
+    def _component(self, key: str | None) -> str | None:
+        """``api:<type>/<name>`` if *key* names an existing component of the spec itself."""
+        file, _, frag = (key or "").partition("#")
+        segs = _segments(f"#{frag}") if key and file == self.path else None
         if (segs and len(segs) == 3 and segs[0] == "components" and segs[1] in COMPONENTS
-                and self._pointer(ref) is not _MISSING):
+                and self._pointer(key, "", None) is not _MISSING):
             return str(Selector(self.ns, (segs[1], segs[2])))
         return None
 
@@ -733,6 +803,11 @@ def _add(parent: Node, child: Node) -> None:
     """Attach *child* unless it is an empty group."""
     if child.kind != GROUP or child.children:
         parent.add(child)
+
+
+def _outside(path: str) -> bool:
+    """True if normalized *path* leaves the directory it is relative to."""
+    return path == ".." or path.startswith(("../", "/"))
 
 
 def _segments(ref: str) -> list[str] | None:

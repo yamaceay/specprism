@@ -150,6 +150,12 @@ api                                     openapi.api        info.*, openapi, serv
 - **References.** A `$ref` to `#/components/...` becomes `ref: api:schemas/Money`
   and the component is emitted once, so a change to a shared schema is
   reported once.
+- **Specs split across files.** `$ref: ./schemas/Pet.yaml` and
+  `$ref: ../common/Error.yaml#/Error` are read relative to the file they are
+  in, from the same revision as the spec, and their content is inlined there.
+  So `components: {schemas: {Pet: {$ref: ./schemas/Pet.yaml}}}` is still one
+  component, reported once. URLs are never fetched: a URL, a missing file or
+  a path outside the project is kept as written, with a warning.
 - **Variants** are keyed by name, so reordering `oneOf` is not a change.
 - **Always normalized:** `false` defaults (`deprecated: false` = absent),
   stated schema defaults (`additionalProperties: true`, `items: {}`,

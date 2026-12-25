@@ -17,7 +17,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError
 from mcp_types import ToolAnnotations
 
-from ..core import selector
+from ..core import selector, vocabulary
 from ..core.config import FILENAME, Project
 from ..core.knowhow import Knowhow
 from ..core.policy import Policy
@@ -36,7 +36,8 @@ revisions or spec files); inspect nodes with `show` and `list_nodes`. Before
 saving a know-how entry, run `validate_knowhow`; before saving a pyrules rule,
 run `test_rules` and `lint_rules`. Every tool is read-only: save files with
 your own tools, after the user agrees. Formats: specprism://schema/knowhow,
-specprism://schema/rules, specprism://schema/policy, specprism://docs/selectors.
+specprism://schema/rules, specprism://schema/policy, specprism://docs/selectors,
+specprism://docs/vocabulary.
 """
 
 
@@ -51,6 +52,8 @@ def create(root: Path) -> MCPServer:
                                 json.dumps(model.model_json_schema(), indent=1))
              for name, model in (("knowhow", Knowhow), ("rules", RuleFile), ("policy", Policy))}
     texts["docs/selectors"] = ("text/markdown", "Selector and pattern syntax, with escaping", selector.__doc__ or "")
+    texts["docs/vocabulary"] = ("text/markdown", "The attr names readers share, and what an absent attr means",
+                                vocabulary.__doc__ or "")
     for path, (mime, description, text) in texts.items():
         server.resource(f"specprism://{path}", name=path.replace("/", "-"), mime_type=mime,
                         description=description)(_constant(text))

@@ -99,6 +99,7 @@ An `expect` entry must hold in head. A drift check (an `equivalence` with
 | `specprism://schema/rules` | JSON Schema of a pyrules rule file |
 | `specprism://schema/policy` | JSON Schema of a policy file |
 | `specprism://docs/selectors` | selector and pattern syntax, escaping (`~0`, `~1`, `~2`) |
+| `specprism://docs/vocabulary` | the attr names readers share (JSON Schema keywords) and what an absent attr means |
 | `specprism://project` | the root's `specprism.yaml`, defaults filled in |
 
 ## Prompts

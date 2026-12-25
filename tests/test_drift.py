@@ -350,3 +350,55 @@ def test_scope_new_entries_retire_once_in_the_base() -> None:
              {"id": "kept", "kind": "suppress", "match": "**", "reason": "r"})
     assert [e.id for e in kh.active({"old", "kept"}).entries] == ["kept"]
     assert [e.id for e in kh.active({"other"}).entries] == ["old", "kept"]
+
+
+# ---------------------------------------------------------------------------
+# What attrs mean: defaults and refs
+# ---------------------------------------------------------------------------
+
+def _spec_and_export(status: dict[str, Any], **order: Any) -> Document:
+    """``api:schemas/Order`` written by hand, ``impl:schemas/Order`` exported from code with a ``Status`` schema."""
+    def ns(name: str, *schemas: Node) -> Node:
+        return Node(kind="openapi.api", name=name, children={"schemas": Node(
+            kind="openapi.group", name="schemas", children={s.name: s for s in schemas})})
+
+    def order_(attrs: dict[str, Any], prop: dict[str, Any]) -> Node:
+        return Node(kind="openapi.schema", name="Order", attrs={"type": "object", **attrs}, children={
+            "properties": Node(kind="openapi.group", name="properties",
+                               children={"status": _node("openapi.property", "status", **prop)})})
+
+    return Document.new(ns("api", order_({}, {"type": "string", "enum": ["new", "paid", "void"]})),
+                        ns("impl", order_(order, {"ref": "impl:schemas/Status"}),
+                           _node("openapi.schema", "Status", **status)))
+
+
+ORDER = {"id": "order", "kind": "equivalence", "a": "api:schemas/Order", "b": "impl:schemas/Order",
+         "map": {"properties": "properties"}, "compare": ["type", "enum", "required"]}
+
+
+def test_drift_reads_a_one_sided_ref_through_its_target() -> None:
+    doc = _spec_and_export({"type": "string", "enum": ["new", "paid"]})
+    [change] = drift(_kh(ORDER), doc)
+    assert (change.selector, change.attr, change.old, change.new) == (
+        "impl:schemas/Order/properties/status", "enum", ["new", "paid", "void"], ["new", "paid"])
+    assert drift(_kh(ORDER), _spec_and_export({"type": "string", "enum": ["new", "paid", "void"]})) == []
+
+
+def test_drift_type_of_a_ref_agrees_by_name_or_through_the_ref() -> None:
+    doc = _spec_and_export({"type": "integer", "enum": ["new", "paid", "void"]})
+    assert [(c.attr, c.old, c.new) for c in drift(_kh(ORDER), doc)] == [("type", "string", "Status")]
+    doc.get("api:schemas/Order/properties/status").attrs = {"type": "Status"}       # names the type
+    assert [c.attr for c in drift(_kh(ORDER), doc)] == ["enum"]                      # values still compared
+
+
+def test_drift_ref_cycles_end() -> None:
+    doc = _spec_and_export({"ref": "impl:schemas/Status"})
+    assert {c.attr for c in drift(_kh(ORDER), doc)} == {"type", "enum"}
+
+
+def test_drift_absent_attrs_mean_their_defaults() -> None:
+    shape = {**ORDER, "id": "shape", "map": {}, "compare": ["additionalProperties", "minLength"]}
+    status = {"type": "string", "enum": ["new", "paid", "void"]}
+    [change] = drift(_kh(shape), _spec_and_export(status, additionalProperties=False))
+    assert (change.attr, change.old, change.new) == ("additionalProperties", True, False)
+    assert drift(_kh(shape), _spec_and_export(status, additionalProperties=True, minLength=0)) == []

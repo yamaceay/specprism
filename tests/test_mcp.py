@@ -251,6 +251,7 @@ def test_schemas_validate_real_files() -> None:
         jsonschema.Draft202012Validator.check_schema(schema)
         jsonschema.validate(yaml.safe_load((ROOT / path).read_text()), schema)
     assert "~1" in _resource("specprism://docs/selectors")
+    assert "additionalProperties" in _resource("specprism://docs/vocabulary")
     project = yaml.safe_load(_resource("specprism://project", ROOT / "examples/spec-and-code"))
     assert project["knowhow"] == "links.knowhow.yaml" and project["sources"][1]["rules"] == ["preset:pydantic"]
 

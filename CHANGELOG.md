@@ -3,6 +3,17 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Added
+
+- A GitHub Action: `uses: yamaceay/specprism@vX.Y.Z` after `actions/checkout`
+  compares the pull request with its base branch (fetching it if the checkout
+  is shallow), keeps one PR comment up to date, writes the job summary and
+  fails on unexplained changes. Inputs: `args`, `base`, `working-directory`,
+  `comment`, `summary`, `fail`, `version`, `from`; outputs `exit-code` and
+  `report`. See docs/ci.md.
+
 ## 0.7.1 (2026-12-22)
 
 ### Fixed

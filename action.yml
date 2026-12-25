@@ -1,0 +1,76 @@
+name: specprism check
+description: Fail a pull request on breaking API changes that nobody has explained.
+author: yamaceay
+branding:
+  icon: git-pull-request
+  color: purple
+
+inputs:
+  base:
+    description: >
+      Git revision, directory or baseline file to compare against.
+      Default on pull requests: the PR's base branch (fetched if missing).
+    default: ""
+  args:
+    description: >
+      Extra arguments for `specprism check`, e.g.
+      `--knowhow knowhow/` or `old.yaml new.yaml`. Quote as in a shell.
+    default: ""
+  version:
+    description: >
+      specprism version from PyPI. Default: the action's own tag
+      (`yamaceay/specprism@v0.7.1` runs specprism 0.7.1), else the latest release.
+    default: ""
+  from:
+    description: >
+      Install specprism from this pip spec or path instead of PyPI's
+      `specprism==<version>` (e.g. `.` to test a checkout).
+    default: ""
+  comment:
+    description: >
+      Post the report as a PR comment, updated on each push.
+      Needs `pull-requests: write`; skipped with a warning on forks.
+    default: "true"
+  summary:
+    description: Add the report to the job summary.
+    default: "true"
+  fail:
+    description: >
+      Fail the step when there are unexplained changes at a `fail_on`
+      severity (exit code 1). Errors (exit code 2) always fail.
+    default: "true"
+  working-directory:
+    description: Directory to run in (where specprism.yaml lives).
+    default: "."
+  github-token:
+    description: Token for the PR comment.
+    default: ${{ github.token }}
+
+outputs:
+  exit-code:
+    description: "0: ok, 1: unexplained changes at a fail_on severity, 2: error."
+    value: ${{ steps.check.outputs.exit-code }}
+  report:
+    description: Path of the Markdown report.
+    value: ${{ steps.check.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v10.4.2
+
+    - id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        SPECPRISM_BASE: ${{ inputs.base }}
+        SPECPRISM_ARGS: ${{ inputs.args }}
+        SPECPRISM_VERSION: ${{ inputs.version }}
+        SPECPRISM_FROM: ${{ inputs.from }}
+        SPECPRISM_COMMENT: ${{ inputs.comment }}
+        SPECPRISM_SUMMARY: ${{ inputs.summary }}
+        SPECPRISM_FAIL: ${{ inputs.fail }}
+        SPECPRISM_ACTION_REF: ${{ github.action_ref }}
+        SPECPRISM_PR: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: "$GITHUB_ACTION_PATH/scripts/action.sh"

@@ -7,6 +7,12 @@ while the version is 0.x, minor versions may change formats.
 
 ### Added
 
+- OpenAPI sources take `usage` rules: components no operation refers to,
+  such as event payloads sent over a WebSocket, get the direction you give
+  them (`used_in: [output]`) and are judged by it, instead of conservatively.
+  On OpenAI's spec this removes the two false alarms in the oasdiff
+  comparison (a type narrowed and a required field added in events clients
+  receive).
 - `bench/oasdiff.sh`: oasdiff on the pairs a benchmark checked, next to
   specprism's verdicts (see the case study "specprism and oasdiff").
 

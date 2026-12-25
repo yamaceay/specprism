@@ -671,3 +671,23 @@ def test_large_text_diffs_are_anchored_and_exact(seed: int, monkeypatch: pytest.
     assert (anchored == []) == (a == b)
     monkeypatch.undo()
     assert report.unified(a, b, ("a", "b")) == list(difflib.unified_diff(a, b, "a", "b"))
+
+
+def test_usage_rules_judge_event_schemas_by_their_direction() -> None:
+    # OpenAI's Live-session events: schemas no operation refers to, sent to clients.
+    from specprism.extractors.openapi import OpenAPIConfig, UsageRule
+
+    def spec(seconds: str, required: list[str], config: OpenAPIConfig | None) -> Document:
+        event = {"type": "object", "required": required,
+                 "properties": {"seconds": {"type": seconds}, "eagerness": {"type": "string"}}}
+        return Document.new(extract({"openapi": "3.1.0", "info": {"title": "t", "version": "1"},
+                                     "components": {"schemas": {"LiveSessionUsage": event}}}, config))
+
+    def severities(config: OpenAPIConfig | None) -> dict[str, str]:
+        a, b = spec("number", [], config), spec("integer", ["eagerness"], config)
+        return {f"{f.change.selector.rsplit('/', 1)[-1]} {f.change.attr}": f.severity
+                for f in judge(diff(a, b), a, b, Knowhow(), Policy()).findings}
+
+    assert severities(None) == {"seconds type": "breaking", "eagerness required": "breaking"}
+    sent = OpenAPIConfig(usage=[UsageRule(match="api:schemas/LiveSession*", used_in=["output"])])
+    assert set(severities(sent).values()) - {"info"} == set()

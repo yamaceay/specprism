@@ -15,12 +15,13 @@ from typing import Any
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from specprism.core.compare import DiffConfig
 from specprism.core.diff import diff
 from specprism.core.ir import Document
 from specprism.core.serialize import dump, dump_obj
-from specprism.extractors.openapi import OpenAPIConfig, extract, extract_file, load_spec
+from specprism.extractors.openapi import OpenAPIConfig, UsageRule, extract, extract_file, load_spec
 
 ROOT = Path(__file__).parent.parent
 GOLDEN = Path(__file__).parent / "golden" / "openapi"
@@ -375,3 +376,26 @@ def test_source_keys_starting_with_at_stay_ordinary_attrs() -> None:
     assert [c.attr for c in diff(a, b)] == ["x-@id"]                       # diffed like any other
     with pytest.raises(ValueError, match="would both be"):
         schema(**{"@id": "a", "x-@id": "b"})
+
+
+def test_usage_rules_give_unreferenced_components_a_direction() -> None:
+    spec = _spec({"Event": {"type": "object", "properties": {"usage": {"$ref": "#/components/schemas/Usage"}}},
+                  "Usage": {"type": "object"}, "Body": {"type": "object"}},
+                 paths={"/x": {"post": {"requestBody": {"content": {"application/json": {
+                     "schema": {"$ref": "#/components/schemas/Body"}}}}, "responses": {}}}})
+
+    def used(config: OpenAPIConfig | None = None) -> dict[str, Any]:
+        doc = _doc(spec, config)
+        return {name: doc.get(f"api:schemas/{name}").attrs.get("@used_in") for name in ("Event", "Usage", "Body")}
+
+    assert used() == {"Event": None, "Usage": None, "Body": ["input"]}
+    assert used(OpenAPIConfig(usage=[UsageRule(match="api:schemas/Event", used_in=["output"]),
+                                     UsageRule(match="api:schemas/B*", used_in=["output"])])) == {
+        "Event": ["output"], "Usage": ["output"], "Body": ["input", "output"]}   # through refs; added to operations'
+
+
+@pytest.mark.parametrize("rule", [{"match": "api:~e*", "used_in": ["output"]}, {"match": "api:**", "used_in": []},
+                                  {"match": "api:**", "used_in": ["sideways"]}])
+def test_usage_rules_are_validated(rule: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        OpenAPIConfig.model_validate({"usage": [rule]})

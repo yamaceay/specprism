@@ -54,13 +54,36 @@ uv run specprism knowhow lint examples/payments.knowhow.yaml \
 
 ## 4. Spec and code in one project
 
-`spec-and-code/` has a `specprism.yaml` that reads `openapi.yaml` (namespace
-`api`) and the Pydantic models in `src/` (namespace `code`).
-`links.knowhow.yaml` says that `api:schemas/Payment` and the model
-`app.models.Payment` must agree. One field deliberately does not:
+`spec-and-code/` holds an OpenAPI spec (`openapi.yaml`, namespace `api`) and
+the Pydantic models behind it (`src/app/models.py`). One field deliberately
+disagrees: `amount` is an integer in the spec and a `Decimal` in the code.
+The code is read in two ways.
+
+**Through the models' own export (recommended).** `export_models.py` writes
+`build/models.schema.json` with Pydantic's `models_json_schema`; a project
+adds that to its build. `specprism.exported.yaml` reads it as a `jsonschema`
+source (namespace `impl`), and `exported.knowhow.yaml` links every spec
+schema to the model of the same name:
 
 ```bash
 cd examples/spec-and-code
+uv run python export_models.py                          # refresh the export (it is committed)
+uv run specprism check -c specprism.exported.yaml -f text
+```
+
+```
+drift models: impl:schemas/Payment/properties/amount type: integer -> number | string (unexplained breaking)
+```
+
+Pydantic exports `Decimal` as a number or a string. The know-how pairs
+`string/uuid` with `string/uuid4`, the format Pydantic gives `UUID4`: a
+difference the team accepts costs one line.
+
+**Statically, without a build step.** `specprism.yaml` reads `src/` with
+`pyrules` and the Pydantic preset (namespace `code`), and `links.knowhow.yaml`
+links `api:schemas/Payment` to `app.models.Payment`:
+
+```bash
 uv run specprism check -f text
 ```
 

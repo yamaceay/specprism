@@ -4,6 +4,8 @@ test_drift.py  -  Cross-source equivalence: type map, drift findings, policy, re
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -210,6 +212,17 @@ def test_fixture_has_exactly_one_drift_finding() -> None:
         "attr": "type", "old": "integer", "new": "Decimal", "drift": "payment-model"}
     assert change.source_b is not None and change.source_b.file == "src/app/models.py"
     assert not lint(knowhow, [doc])
+
+
+def test_fixture_exported_route_has_the_same_one_drift(tmp_path: Path) -> None:
+    project = Project.load(PROJECT / "specprism.exported.yaml")
+    doc = build(project, files_at(project.root, None))
+    [change] = drift(Knowhow.load(PROJECT / "exported.knowhow.yaml"), doc)
+    assert (change.selector, change.attr, change.old, change.new) == (
+        "impl:schemas/Payment/properties/amount", "type", "integer", "number | string")
+    script = (PROJECT / "export_models.py").read_text().replace('"build/models.schema.json"', repr(str(tmp_path / "x")))
+    subprocess.run([sys.executable, "-c", script], cwd=PROJECT, check=True)     # the committed export is current
+    assert (tmp_path / "x").read_text() == (PROJECT / "build/models.schema.json").read_text()
 
 
 def test_check_cli_single_revision(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

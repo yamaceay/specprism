@@ -404,7 +404,7 @@ sources:
     b: "impl:schemas/{model}"
     require: [a]                     # every spec schema needs a model
     map: {properties: properties}
-    compare: [type, required, nullable, enum, minimum, maximum, minLength, maxLength, pattern]
+    compare: [type, required, enum, minimum, maximum, minLength, maxLength, pattern]
   - id: model-shape
     kind: equivalence
     a: "api:schemas/{model}"
@@ -412,7 +412,9 @@ sources:
     compare: [additionalProperties]  # extra="forbid" exports additionalProperties: false
 ```
 
-`specprism check` (no `--base`) then reports where they disagree, e.g.
+`type` already compares nullability (`string` vs `string | null`), so
+`nullable` needs no entry of its own. `specprism check` (no `--base`) then
+reports where they disagree, e.g.
 `amountCents maximum: 500 → 100000` or `status enum: [new, paid, void] →
 [new, paid]`. An export of the framework's OpenAPI (FastAPI's `app.openapi()`,
 drf-spectacular, springdoc) works the same way as a second `openapi` source,

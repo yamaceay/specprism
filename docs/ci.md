@@ -21,31 +21,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0        # the base revision must be available
-
-      - uses: astral-sh/setup-uv@v10.4.2
-
-      - name: Check the contract
-        id: check
-        run: |
-          set +e
-          uvx specprism@0.7.1 check \
-            --base "origin/${{ github.base_ref }}" --format md -o specprism.md
-          echo "code=$?" >> "$GITHUB_OUTPUT"
-
-      - name: Comment on the PR
-        if: always() && hashFiles('specprism.md') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >
-          gh pr comment "${{ github.event.pull_request.number }}"
-          --body-file specprism.md --edit-last --create-if-none
-
-      - name: Fail on unexplained breaking changes
-        if: steps.check.outputs.code != '0'
-        run: exit "${{ steps.check.outputs.code }}"
+      - uses: yamaceay/specprism@v0.8.0
 ```
+
+That compares the PR with its base branch (fetched if the checkout is
+shallow), posts the report as one PR comment that is updated on every push,
+adds it to the job summary, and fails the job on unexplained changes at a
+`fail_on` severity. The action's tag picks the specprism version
+(`@v0.8.0` runs specprism 0.8.0).
+
+| input | default | |
+|---|---|---|
+| `args` | | extra `specprism check` arguments, e.g. `--knowhow knowhow/`, or two spec files to compare instead of a base |
+| `base` | the PR's base branch | git revision, directory or baseline file |
+| `working-directory` | `.` | where `specprism.yaml` lives |
+| `comment` | `true` | PR comment (skipped with a warning on forks; the report stays in the job summary) |
+| `summary` | `true` | job summary |
+| `fail` | `true` | fail on exit code 1; errors (exit code 2) always fail |
+| `version` | the action's tag | specprism version from PyPI |
+| `from` | | install from a pip spec or path instead (e.g. `.`) |
+
+Outputs: `exit-code` (0, 1 or 2) and `report` (path of the Markdown report),
+for later steps:
+
+```yaml
+      - uses: yamaceay/specprism@v0.8.0
+        id: specprism
+        with:
+          args: --knowhow knowhow/
+          fail: "false"
+      - if: steps.specprism.outputs.exit-code == '1'
+        run: echo "needs an explanation before release"
+```
+
+The same steps by hand, without the action, are `uvx specprism@0.7.1 check
+--base "origin/${{ github.base_ref }}" --format md -o specprism.md` after a
+checkout with `fetch-depth: 0`.
 
 - The project file (`specprism.yaml`) and know-how are read from the PR's
   working tree; only the sources (and the know-how ids, for `scope: new`

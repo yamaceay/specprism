@@ -34,6 +34,35 @@ jobs:
       - name: Tests
         run: uv run pytest
 
+  action:
+    name: GitHub Action (action.yml, on this checkout)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Unexplained breaking change
+        id: fails
+        uses: ./
+        with:
+          from: .
+          args: examples/catalog_v1.yaml examples/catalog_v2.yaml
+          comment: "false"
+          fail: "false"
+
+      - name: Explained by know-how
+        id: passes
+        uses: ./
+        with:
+          from: .
+          args: examples/catalog_v1.yaml examples/catalog_v2.yaml --knowhow examples/catalog.knowhow.yaml
+          comment: "false"
+
+      - name: Outputs
+        run: |
+          test "${{ steps.fails.outputs.exit-code }}" = 1
+          test "${{ steps.passes.outputs.exit-code }}" = 0
+          grep -q "no unexplained blocking changes" "${{ steps.passes.outputs.report }}"
+
   lint-and-docs:
     runs-on: ubuntu-latest
     steps:

@@ -114,8 +114,14 @@ entries:
     scope: new                      # applies to this pull request only, retires once merged
 ```
 
-To run it on every pull request, see [docs/ci.md](https://github.com/yamaceay/specprism/blob/master/docs/ci.md) (GitHub
-Actions, PR comment and code scanning).
+To run it on every pull request, add the GitHub Action after `actions/checkout`:
+
+```yaml
+      - uses: yamaceay/specprism@v0.8.0
+```
+
+It compares the PR with its base branch, comments the report on the PR and fails on unexplained breaking changes.
+Inputs, outputs and code scanning are in [docs/ci.md](https://github.com/yamaceay/specprism/blob/master/docs/ci.md).
 
 ## Commands
 

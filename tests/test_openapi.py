@@ -18,10 +18,12 @@ import yaml
 from pydantic import ValidationError
 
 from specprism.core.compare import DiffConfig
+from specprism.core.config import Source
 from specprism.core.diff import diff
+from specprism.core.gitio import DirFiles, Files, GitFiles
 from specprism.core.ir import Document
 from specprism.core.serialize import dump, dump_obj
-from specprism.extractors.openapi import OpenAPIConfig, UsageRule, extract, extract_file, load_spec
+from specprism.extractors.openapi import OpenAPI, OpenAPIConfig, UsageRule, extract, extract_file, load_spec
 
 ROOT = Path(__file__).parent.parent
 GOLDEN = Path(__file__).parent / "golden" / "openapi"
@@ -399,3 +401,114 @@ def test_usage_rules_give_unreferenced_components_a_direction() -> None:
 def test_usage_rules_are_validated(rule: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         OpenAPIConfig.model_validate({"usage": [rule]})
+
+
+# -- refs into other files ------------------------------------------------------
+
+def _write(root: Path, files: dict[str, str]) -> Path:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    return root
+
+
+def _project(root: Path, files: Files | None = None, path: str = "api/openapi.yaml") -> Document:
+    """The OpenAPI source *path* of a project at *root*, read through *files* (the working tree by default)."""
+    source = Source(namespace="api", extractor="openapi", path=path)
+    return Document.new(OpenAPI().extract(source, files or DirFiles(root), root), producer="test", inputs=[])
+
+
+SPLIT = {
+    "api/openapi.yaml": """openapi: 3.1.0
+info: {title: pets, version: "1"}
+paths:
+  /pets:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Pet"}
+      responses:
+        default:
+          content:
+            application/json:
+              schema: {$ref: "../common/Error.yaml#/Error"}
+components:
+  schemas:
+    Pet: {$ref: "schemas/Pet.yaml"}
+    Error: {$ref: "../common/Error.yaml#/Error"}
+""",
+    "api/schemas/Pet.yaml": """type: object
+properties:
+  name: {type: string}
+  owner: {$ref: "#/$defs/Owner"}
+  error: {$ref: "../openapi.yaml#/components/schemas/Error"}
+$defs:
+  Owner: {type: string}
+""",
+    "common/Error.yaml": "Error:\n  type: object\n  properties:\n    code: {type: integer}\n",
+}
+
+
+def test_refs_into_other_files_are_read_relative_to_the_file_they_are_in(tmp_path: Path) -> None:
+    doc = _project(_write(tmp_path, SPLIT), path="./api/openapi.yaml")
+    pet = doc.get("api:schemas/Pet")
+    assert pet.source.file == "api/schemas/Pet.yaml"
+    assert doc.get("api:schemas/Pet/properties/owner").attrs["type"] == "string"
+    assert doc.get("api:schemas/Pet/properties/error").attrs == {"ref": "api:schemas/Error"}   # back to the spec
+    request = doc.get("api:endpoints/POST ~1pets/request/content/application~1json/schema")
+    assert request.attrs["ref"] == "api:schemas/Pet"
+    code = doc.get("api:endpoints/POST ~1pets/responses/default/content/application~1json/schema/properties/code")
+    assert code.attrs["type"] == "integer" and code.source.file == "common/Error.yaml"
+
+
+def test_a_change_in_another_file_is_reported_once_where_the_component_is(tmp_path: Path) -> None:
+    a = _project(_write(tmp_path / "a", SPLIT))
+    b = _project(_write(tmp_path / "b", SPLIT | {"api/schemas/Pet.yaml": SPLIT["api/schemas/Pet.yaml"].replace(
+        "name: {type: string}", "name: {type: integer}")}))
+    assert [str(c.selector) for c in diff(a, b)] == ["api:schemas/Pet/properties/name"]
+
+
+def test_a_ref_cycle_across_files_ends(tmp_path: Path) -> None:
+    root = _write(tmp_path, {
+        "openapi.yaml": "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\n"
+                        "components:\n  schemas:\n    A: {$ref: a.yaml}\n",
+        "a.yaml": "type: object\nproperties:\n  b: {$ref: b.yaml}\n",
+        "b.yaml": "type: object\nproperties:\n  a: {$ref: a.yaml}\n",
+    })
+    doc = extract_file(root / "openapi.yaml")
+    assert doc.get("api:schemas/A/properties/b/properties/a").attrs == {"$ref": "a.yaml"}
+
+
+@pytest.mark.parametrize(("ref", "why"), [
+    ("https://example.com/a.yaml", "URLs are not fetched"),
+    ("../outside.yaml", "outside the project"),
+    ("missing.yaml", ".*missing.yaml not read"),
+    ("other.yaml#/Nope", "#/Nope not found in"),
+])
+def test_refs_that_are_not_followed_are_kept_and_warned(tmp_path: Path, ref: str, why: str) -> None:
+    (tmp_path / "outside.yaml").write_text("type: string\n")
+    root = _write(tmp_path / "p", {"other.yaml": "Yes: {type: string}\n",
+                                   "openapi.yaml": "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\n"
+                                                   f"components:\n  schemas:\n    A: {{$ref: '{ref}'}}\n"})
+    with pytest.warns(UserWarning, match=rf"openapi\.yaml:6: \$ref .* not followed: {why}"):
+        doc = extract_file(root / "openapi.yaml")
+    assert doc.get("api:schemas/A").attrs == {"$ref": ref}
+
+
+def test_refs_into_other_files_are_read_at_a_git_revision(tmp_path: Path) -> None:
+    import subprocess
+
+    root = _write(tmp_path, SPLIT)
+    for args in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "v1"]):
+        subprocess.run(["git", "-C", str(root), *args], check=True)
+    (root / "api/schemas/Pet.yaml").write_text("type: string\n")          # the working tree moves on
+    at_head, now = _project(root, GitFiles(root, "HEAD")), _project(root)
+    assert at_head.get("api:schemas/Pet/properties/name") and not now.get("api:schemas/Pet/properties")
+
+
+def test_a_spec_outside_the_reader_root_follows_refs_inside_its_own_directory(tmp_path: Path) -> None:
+    root = _write(tmp_path, SPLIT)
+    with pytest.warns(UserWarning, match="outside the project"):        # absolute path: api/ is the boundary
+        doc = extract_file(root / "api/openapi.yaml")
+    assert doc.get("api:schemas/Pet/properties/owner").attrs["type"] == "string"

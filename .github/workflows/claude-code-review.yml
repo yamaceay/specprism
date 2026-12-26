@@ -1,45 +1,75 @@
+# Claude reviews pull requests against AGENTS.md.
+#
+# Runs by itself on pull requests from branches of this repository. GitHub
+# withholds secrets from fork pull requests, so for those a maintainer starts
+# it by hand: Actions > Claude Code Review > Run workflow, with the PR number
+# (or `gh workflow run claude-code-review.yml -f pr=<n>`). Only main is
+# checked out; the pull request is read through `gh pr diff`, so a fork's
+# code never runs here.
+#
+# One plain prompt, no subagents: the action ends the run at the first
+# result, so background review agents would never report back
+# (anthropics/claude-code-action#1852).
 name: Claude Code Review
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
-    # Optional: Only run on specific file changes
-    # paths:
-    #   - "src/**/*.ts"
-    #   - "src/**/*.tsx"
-    #   - "src/**/*.js"
-    #   - "src/**/*.jsx"
+    types: [opened, ready_for_review, reopened]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
 
 jobs:
-  claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
-
+  review:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
       issues: read
+      actions: read
       id-token: write
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
-      - name: Run Claude Code Review
-        id: claude-review
-        uses: anthropics/claude-code-action@v1
+      - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
-          plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
-          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
-          # or https://code.claude.com/docs/en/cli-reference for available options
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
 
+            Review this pull request yourself and completely. Do not start subagents
+            and do not wait for anything: the run ends as soon as you answer.
+
+            1. Read the title and description with `gh pr view` and the full diff
+               with `gh pr diff`. If it closes an issue, read it with `gh issue view`.
+               The checkout is the base branch, not the pull request: read files in
+               it for context only.
+            2. Read the project rules in `AGENTS.md` and the parts of
+               `docs/architecture.md` and `CONTRIBUTING.md` they point to.
+            3. Only report high-confidence findings:
+               - bugs: code that will definitely fail, throw or compute wrong results
+               - security issues in the changed code
+               - clear violations of a rule in `AGENTS.md` you can quote
+               - items of the linked issue's "Done when" list that are missing
+               Do not report style, taste, guesses or issues that existed before.
+            4. Verify every finding against the diff again. If unsure, drop it.
+            5. Post each finding on a changed line as an inline comment with
+               `mcp__github_inline_comment__create_inline_comment` and `confirmed: true`.
+               If that tool is not available, give its file and line in step 6.
+            6. Always finish with exactly one `gh pr comment`, also without findings:
+               a `## Code review` heading, one sentence per finding or "No findings.",
+               and one line on what you checked.
+          claude_args: |
+            --model opus
+            --permission-mode auto
+            --allowedTools "Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh issue view:*),Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment"

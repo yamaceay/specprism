@@ -7,6 +7,7 @@ helps the next person with the same question.
 
 - The [documentation](https://yamaceay.github.io/specprism/) covers the
   tutorial, running specprism in CI, and reading your own code.
+- [TROUBLESHOOTING.md](TROUBLESHOOTING.md) covers the most common failures.
 - [`examples/`](examples/README.md) holds small projects you can run and
   change.
 - [Issues](https://github.com/yamaceay/specprism/issues?q=is%3Aissue), open

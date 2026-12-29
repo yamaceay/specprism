@@ -27,13 +27,18 @@ Conversion
   form field without one is ``style: form, explode: false``.  Formats with
   no equivalent (``tsv``, ``ssv`` outside a query) are warned and dropped.
 - A response's ``schema`` and ``examples`` go into one content entry per
-  ``produces`` media type; its headers get a ``schema`` like parameters.
+  ``produces`` media type (an example of a type it lacks is warned about);
+  ``examples`` without a ``schema`` keep their own media types.  Headers get
+  a ``schema`` like parameters.
 - ``host``, ``basePath`` and ``schemes`` become ``servers`` (``https`` when
   ``schemes`` is not given); an operation's own ``schemes`` become its
   ``servers``.  Without a ``host`` a URL cannot carry a scheme: an
   operation's ``schemes`` are then warned about and dropped.
 - In schemas: ``type: file`` is ``string`` / ``binary``, ``x-nullable`` is
   ``nullable``, and a ``discriminator`` name is ``propertyName``.
+
+Not carried over, as OpenAPI 3 has no place for it: a body parameter's
+``name`` and a form field's ``allowEmptyValue``.
 
 Mappings built here carry the source line of the 2.0 mapping they come
 from, so findings still point into the original file.  ``$ref``s into other
@@ -138,7 +143,9 @@ class _Converter:
         if kind == "oauth2":
             flow = {k: raw[k] for k in ("authorizationUrl", "tokenUrl") if k in raw}
             flow["scopes"] = raw.get("scopes") or {}
-            return _at(raw, {"type": "oauth2", **rest, "flows": {FLOWS.get(raw.get("flow", ""), "implicit"): flow}})
+            if (name := FLOWS.get(raw.get("flow", ""))) is None:
+                self.warn(raw, f"oauth2 flow {raw.get('flow')!r} is unknown: read as implicit")
+            return _at(raw, {"type": "oauth2", **rest, "flows": {name or "implicit": flow}})
         return _at(raw, {**raw})
 
     # -- paths ---------------------------------------------------------------
@@ -247,13 +254,23 @@ class _Converter:
             return self.schema(r) if isinstance(r, dict) else r
         out = {k: v for k, v in r.items() if k not in ("schema", "headers", "examples")}
         if headers := r.get("headers"):
+            for h in headers.values():
+                if h.get("type") == "array" and h.get("collectionFormat", "csv") != "csv":
+                    self.warn(h, f"collectionFormat {h['collectionFormat']} in a header has no OpenAPI 3 "
+                                 "equivalent: dropped")
             out["headers"] = {k: _at(h, {**({"description": h["description"]} if "description" in h else {}),
                                          **_ext(h), "schema": self.simple(h)})
                               for k, h in headers.items()}
-        if "schema" in r:
-            schema, examples = self.schema(r["schema"]), r.get("examples") or {}
-            out["content"] = {m: {"schema": schema, **({"example": examples[m]} if m in examples else {})}
-                              for m in produces}
+        examples = r.get("examples") or {}
+        if "schema" not in r:                               # an example of a body with no schema
+            if examples:
+                out["content"] = {m: {"example": v} for m, v in examples.items()}
+            return _at(r, out)
+        if unused := sorted(set(examples) - set(produces)):
+            self.warn(examples, f"examples for {', '.join(unused)}, not a media type the response has: dropped")
+        schema = self.schema(r["schema"])
+        out["content"] = {m: {"schema": schema, **({"example": examples[m]} if m in examples else {})}
+                          for m in produces}
         return _at(r, out)
 
     # -- schemas -------------------------------------------------------------

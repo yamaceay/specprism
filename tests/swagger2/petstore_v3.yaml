@@ -118,6 +118,10 @@ paths:
         - url: https://api.example.com/v1
       responses:
         "204": {description: deleted}
+        "409":
+          description: still in use
+          content:
+            text/plain: {example: "pet has open orders"}
   /pets/{id}/photo:
     parameters:
       - name: id

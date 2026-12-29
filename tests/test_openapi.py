@@ -370,11 +370,18 @@ paths:
       parameters:
         - {name: ids, in: query, type: array, items: {type: string}, collectionFormat: tsv}
         - {name: tags, in: formData, type: array, items: {type: string}, collectionFormat: tsv}
-      responses: {"200": {description: ok, schema: {type: object}}}
+      responses:
+        "200":
+          description: ok
+          schema: {type: object}
+          headers: {X-Ids: {type: array, items: {type: string}, collectionFormat: pipes}}
+          examples: {text/csv: "a,b"}
   /y:
     get:
       responses:
         "200": {description: ok, schema: {$ref: "#/paths/~1x/get/responses/200/schema"}}
+securityDefinitions:
+  o: {type: oauth2, flow: device, tokenUrl: https://example.com/token, scopes: {}}
 """)
     with pytest.warns(UserWarning) as caught:
         doc = extract_file(tmp_path / "s.yaml")
@@ -382,6 +389,9 @@ paths:
     assert any("s.yaml:8: Swagger 2.0 collectionFormat tsv in query has no OpenAPI 3" in m for m in messages)
     assert any("s.yaml:9: Swagger 2.0 collectionFormat tsv in formData has no OpenAPI 3" in m for m in messages)
     assert any("Swagger 2.0 schemes ['http'] without a host has no OpenAPI 3 equivalent" in m for m in messages)
+    assert any("collectionFormat pipes in a header has no OpenAPI 3 equivalent" in m for m in messages)
+    assert any("examples for text/csv, not a media type the response has: dropped" in m for m in messages)
+    assert any("oauth2 flow 'device' is unknown: read as implicit" in m for m in messages)
     assert any("$ref #/paths/~1x/get/responses/200/schema points into a 2.0 structure" in m for m in messages)
     assert doc.get("api:endpoints/GET ~1x/parameters/query/ids") is not None
 

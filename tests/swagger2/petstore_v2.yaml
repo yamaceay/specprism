@@ -67,6 +67,9 @@ paths:
       schemes: [https]
       responses:
         "204": {description: deleted}
+        "409":
+          description: still in use
+          examples: {text/plain: "pet has open orders"}
   /pets/{id}/photo:
     parameters:
       - {name: id, in: path, required: true, type: integer, format: int64}

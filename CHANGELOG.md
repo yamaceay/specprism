@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.11.0 (2026-12-29)
 
 ### Added
 
@@ -13,6 +13,10 @@ while the version is 0.x, minor versions may change formats.
   only what the migration changed, plus `swagger` and `openapi` on the `api`
   node. Parts with no 3.0 equivalent (`collectionFormat: tsv`, refs deep into
   a 2.0 path) are warned about, never dropped silently. (#54)
+
+Upgrading: nothing changes for OpenAPI 3 specs, so baselines and know-how
+need no update. A Swagger 2.0 spec that failed before now loads; the
+README, the tutorial and TROUBLESHOOTING.md say how it is read.
 
 ## 0.10.3 (2026-12-29)
 

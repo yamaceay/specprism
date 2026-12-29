@@ -294,10 +294,45 @@ def test_init_fastapi_sets_up_the_export_and_drift_checks(tmp_path: Path, monkey
     assert Project.load(tmp_path / "specprism.yaml").sources[0].path == "build/openapi.json"
 
 
+SWAG = {"swagger": "2.0", "info": {"title": "t", "version": "1"}, "paths": {"/pets": {"get": {
+    "parameters": [{"name": "limit", "in": "query", "type": "integer"}],
+    "responses": {"200": {"description": "ok"}}}}}}
+
+
+def test_init_export_sets_up_any_framework(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The command stands in for a framework's own export; this one writes Swagger 2.0, as Go's swag does.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "gen").mkdir()
+    (tmp_path / "gen/swagger.json").write_text(json.dumps(SWAG))
+    command = "mkdir -p docs && cp gen/swagger.json docs/swagger.json"
+    committed = {"openapi": "3.0.3", "info": {"title": "t", "version": "1"}, "paths": {"/pets": {"get": {
+        "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer"}}],
+        "responses": {"200": {"description": "ok"}}}}}}
+    (tmp_path / "openapi.yaml").write_text(yaml.safe_dump(committed))
+    result = runner.invoke(app, ["init", "--export", command, "--output", "docs/swagger.json",
+                                 "--spec", "openapi.yaml"])
+    assert result.exit_code == 0, result.output
+    assert f"Next: specprism check --export '{command}'" in result.output
+    assert sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*.yaml")) == [
+        "knowhow/drift.knowhow.yaml", "openapi.yaml", "specprism.yaml"]
+    assert command in (tmp_path / "specprism.yaml").read_text()          # in a comment only
+    assert "export-endpoints" in (tmp_path / "knowhow/drift.knowhow.yaml").read_text()
+    run("check", "--export", command)                                     # 2.0 export and 3.0 spec agree
+    committed["paths"]["/pets"]["get"]["parameters"][0]["required"] = True
+    (tmp_path / "openapi.yaml").write_text(yaml.safe_dump(committed))
+    assert "drift check: export-endpoints" in run("check", "--export", command, code=1)
+    run("init", "--export", command, "--output", "docs/swagger.json", "--force")   # the export is the spec
+    project = Project.load(tmp_path / "specprism.yaml")
+    assert [s.path for s in project.sources] == ["docs/swagger.json"]
+
+
 def test_init_options_are_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    assert "--spec needs --fastapi" in fail("init", "--spec", "openapi.yaml")
+    assert "--spec needs --fastapi or --export" in fail("init", "--spec", "openapi.yaml")
     assert "expected module:attribute" in fail("init", "--fastapi", "app.main")
+    assert "--export needs --output" in fail("init", "--export", "make openapi")
+    assert "--output needs --export" in fail("init", "--output", "build/openapi.json")
+    assert "exclude each other" in fail("init", "--fastapi", "app.main:app", "--export", "x", "--output", "y")
 
 
 def test_version() -> None:

@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/yamaceay/specprism/main/docs/assets/specprism-icon.png" alt="" width="96" align="right">
+
 # specprism
 
 **Know what changed in your API and code, why, and whether it may ship.**
@@ -189,5 +191,7 @@ Use it from your AI tool: `specprism mcp` is an MCP server (read-only, local),
 listed in the [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.yamaceay/specprism)
 and in [HOL Guard](https://hol.org/guard/extensions/mcp.specprism).
 See [docs/mcp.md](https://github.com/yamaceay/specprism/blob/main/docs/mcp.md).
+
+[![specprism MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/yamaceay/specprism/badges/card.svg)](https://glama.ai/mcp/servers/yamaceay/specprism)
 
 <!-- mcp-name: io.github.yamaceay/specprism -->

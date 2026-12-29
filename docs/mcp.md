@@ -127,6 +127,8 @@ An `expect` entry must hold in head. A drift check (an `equivalence` with
 - **HOL Guard**, as [`mcp.specprism`](https://hol.org/guard/extensions/mcp.specprism):
   a reviewed entry for Guard's tool-call policy. Its risk classes are local
   file and source reads.
+- **Glama**, as [`yamaceay/specprism`](https://glama.ai/mcp/servers/yamaceay/specprism):
+  a directory that scores servers on quality and maintenance.
 
 A listing is not a security review: the guarantees are the ones under
 [Safety](#safety).

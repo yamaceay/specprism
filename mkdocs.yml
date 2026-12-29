@@ -14,6 +14,8 @@ theme:
     - content.code.copy
     - navigation.top
     - navigation.indexes
+  logo: assets/specprism-icon.svg
+  favicon: assets/specprism-icon.svg
   icon:
     repo: fontawesome/brands/github
 

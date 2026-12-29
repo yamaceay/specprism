@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.13.0 (2026-12-29)
 
 ### Added
 
@@ -18,6 +18,9 @@ while the version is 0.x, minor versions may change formats.
   revisions. It runs only when passed explicitly, never from
   `specprism.yaml` or the MCP server. (ADR 0009)
 - The GitHub Action takes an `export` input that does the same.
+
+Upgrading: nothing changes for existing projects; `--export`, `init
+--fastapi` and the Action's `export` input are new and used only when given.
 
 ## 0.12.0 (2026-12-29)
 

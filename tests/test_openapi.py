@@ -609,3 +609,32 @@ def test_a_spec_outside_the_reader_root_follows_refs_inside_its_own_directory(tm
     with pytest.warns(UserWarning, match="outside the project"):        # absolute path: api/ is the boundary
         doc = extract_file(root / "api/openapi.yaml")
     assert doc.get("api:schemas/Pet/properties/owner").attrs["type"] == "string"
+
+
+def test_parameter_and_header_defaults_read_as_absent(tmp_path: Path) -> None:
+    def spec(query: str, path: str, header: str) -> Path:
+        f = tmp_path / f"s{len(list(tmp_path.iterdir()))}.yaml"
+        f.write_text(f"""openapi: 3.0.3
+info: {{title: t, version: "1"}}
+paths:
+  /x/{{id}}:
+    get:
+      parameters:
+        - {{name: ids, in: query, schema: {{type: array}}{query}}}
+        - {{name: id, in: path, required: true, schema: {{type: string}}{path}}}
+      responses:
+        "200":
+          description: ok
+          headers: {{X-Ids: {{schema: {{type: array}}{header}}}}}
+""")
+        return f
+
+    plain = extract_file(spec("", "", ""))
+    written = extract_file(spec(", style: form, explode: true", ", style: simple, explode: false",
+                                ", style: simple, explode: false"))
+    assert diff(plain, written) == []
+    other = extract_file(spec(", explode: false", ", style: label", ", explode: true"))
+    params = "api:endpoints/GET ~1x~1{id}/parameters"
+    assert other.get(f"{params}/query/ids").attrs["explode"] is False
+    assert other.get(f"{params}/path/id").attrs["style"] == "label"
+    assert other.get("api:endpoints/GET ~1x~1{id}/responses/200/headers/x-ids").attrs["explode"] is True

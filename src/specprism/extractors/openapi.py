@@ -94,6 +94,11 @@ Members of ``oneOf`` / ``anyOf`` / ``allOf`` are keyed by ref target name,
 else ``title``, else ``type``, else ``[i]`` (``[i]`` appended on clashes), so
 reordering them is not a change.
 
+A parameter's or header's ``style`` and ``explode`` at the values OpenAPI
+gives them when absent (``form`` in a query or cookie, ``simple`` elsewhere;
+``explode`` true exactly for ``form``) are left out, like any attr at its
+default, so writing them out is not a change.
+
 Canonicalization (configurable)
 -------------------------------
 ``fold_nulls``     3.0 ``nullable``, 3.1 ``type: [X, "null"]`` and a
@@ -155,6 +160,8 @@ PRODUCER = "openapi@1"
 GROUP = "openapi.group"
 
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+# the style a parameter has without one, by where it is; a header's is simple
+STYLES = {"query": "form", "cookie": "form", "path": "simple", "header": "simple"}
 COMPONENTS = ("schemas", "parameters", "requestBodies", "responses", "headers",
               "securitySchemes", "examples", "links")
 TOP_LEVEL = frozenset({"paths", "webhooks", "components", "tags"})
@@ -398,11 +405,11 @@ class _Extractor:
         schema: Build = partial(self._schema, "openapi.schema")
         content = self._group(self._obj("openapi.media", {"schema": schema}))
         holder = {"schema": schema, "content": content}
-        header = self._obj("openapi.header", holder)
+        header = self._obj("openapi.header", holder, fold=_wire_defaults)
         request = self._obj("openapi.request", {"content": content})
         response = self._obj("openapi.response",
                              {"headers": self._group(header, key=str.lower), "content": content})
-        self._param = self._obj("openapi.parameter", holder)
+        self._param = self._obj("openapi.parameter", holder, fold=_wire_defaults)
         self._operation = self._obj("openapi.operation", {
             "parameters": self._parameters,
             "requestBody": request,
@@ -411,7 +418,7 @@ class _Extractor:
         })
         self._components: dict[str, Build] = {
             "schemas": schema,
-            "parameters": self._obj("openapi.parameter", holder),
+            "parameters": self._param,
             "requestBodies": request,
             "responses": response,
             "headers": header,
@@ -439,13 +446,15 @@ class _Extractor:
     # -- generic builders ---------------------------------------------------
 
     def _obj(self, kind: str, struct: Mapping[str, Build] | None = None,
-             skip: Collection[str] = frozenset()) -> Build:
-        """Builder for an object whose *struct* keys become children, the rest attrs."""
+             skip: Collection[str] = frozenset(), fold: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+             ) -> Build:
+        """Builder for an object whose *struct* keys become children, the rest attrs (*fold*ed first)."""
         struct = struct or {}
 
         def build(name: str, raw: Any, sel: Selector) -> Node:
             with self._resolved(raw, sel) as (body, ref):
                 body = body if isinstance(body, dict) else {}
+                body = fold(body) if fold else body
                 node = Node(kind=kind, name=name, source=self._source(raw),
                             attrs=self._attrs(body, sel, struct.keys() | skip) | ref)
                 for key, child in struct.items():
@@ -834,6 +843,15 @@ def _scalar(v: Any) -> AttrValue:
 
 def _is_null(v: Any) -> bool:
     return isinstance(v, dict) and v.get("type") == "null" and v.keys() <= {"type", *PROSE}
+
+
+def _wire_defaults(body: dict[str, Any]) -> dict[str, Any]:
+    """A parameter or header without ``style`` and ``explode`` set to the values they have when absent:
+    ``form`` in a query or cookie, ``simple`` elsewhere; ``explode`` true exactly for ``form``."""
+    default = STYLES.get(body.get("in", "header"))
+    style = body.get("style", default)
+    return {k: v for k, v in body.items()
+            if not (k == "style" and v == default or k == "explode" and v is (style == "form"))}
 
 
 def _fold_nulls(s: dict[str, Any]) -> dict[str, Any]:

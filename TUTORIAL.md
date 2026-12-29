@@ -139,6 +139,11 @@ spec migrated from 2.0 to 3.0 diffs as only what the migration changed.
 Parts with no 3.0 equivalent (`collectionFormat: tsv`, a `$ref` deep into a
 2.0 path) are warned about with their file and line.
 
+Attrs at the value OpenAPI gives them when absent are left out, so writing a
+default out is not a change: `required: false`, `nullable: false`, and a
+parameter's `style: form, explode: true` in a query (`style: simple` in a
+path or header).
+
 ```
 api                                     openapi.api        info.*, openapi, servers, security
   schemas/<Name>                        openapi.schema

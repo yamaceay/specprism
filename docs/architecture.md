@@ -98,7 +98,10 @@ from the member's name. `type` may be spelled in the reader's own language
 
 An attr at its default is left out, so an absent attr means its default:
 false for flags (`required`, `nullable`), true for `additionalProperties`,
-0 for `minLength`, `minItems` and `minProperties`. A reader that follows
+0 for `minLength`, `minItems` and `minProperties`. A parameter's or
+header's `style` and `explode` follow OpenAPI: `style` is `form` in a query
+or cookie and `simple` elsewhere, and `explode` is true exactly for `form`.
+A reader that follows
 these names can be compared with an OpenAPI spec by know-how `equivalence`
 entries, with no mapping of its own. MCP clients read the same text at
 `specprism://docs/vocabulary`.

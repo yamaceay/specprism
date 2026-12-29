@@ -3,6 +3,18 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- A parameter or header that writes out OpenAPI's default `style` and
+  `explode` (`style: form, explode: true` on a query parameter, `style:
+  simple` on a path parameter or header) is no longer a breaking change
+  against one that leaves them out. They mean the same, and both now read
+  as absent. A Swagger 2.0 `collectionFormat: multi` parameter therefore
+  matches an OpenAPI 3 one that writes only `explode: true`, as
+  swagger2openapi does.
+
 ## 0.11.0 (2026-12-29)
 
 ### Added

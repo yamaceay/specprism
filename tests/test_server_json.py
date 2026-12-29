@@ -1,5 +1,7 @@
 """server.json (the MCP Registry entry) stays in step with the package."""
 
+from __future__ import annotations
+
 import json
 import re
 import tomllib

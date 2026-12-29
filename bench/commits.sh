@@ -7,6 +7,7 @@
 # WORKDIR   where to clone and write results (default: a new temporary directory)
 # COMMITS   how many of the latest commits that touched FILE (default: 151)
 # SPECPRISM the command to run (default: specprism)
+# UNTIL     the last commit to use (default: HEAD), so the selection does not move
 #
 # Each line shows a commit's subject next to its findings by severity, which
 # suits APIs that make one commit per change (bench/openai.sh) or promise no
@@ -19,6 +20,7 @@ file=${2:?usage: bench/commits.sh REPO FILE [WORKDIR] [COMMITS]}
 work=${3:-$(mktemp -d)}
 count=${4:-151}
 specprism=${SPECPRISM:-specprism}
+until=${UNTIL:-HEAD}
 ext=${file##*.}
 
 mkdir -p "$work/specs" "$work/out"
@@ -26,7 +28,7 @@ if [ ! -d "$work/repo" ]; then
   git clone -q --filter=blob:none --no-checkout "$repo" "$work/repo"
 fi
 
-commits=$(git -C "$work/repo" log --format=%h -n "$count" -- "$file" | awk '{a[NR]=$0} END {for (i=NR; i>0; i--) print a[i]}')
+commits=$(git -C "$work/repo" log --format=%h -n "$count" "$until" -- "$file" | awk '{a[NR]=$0} END {for (i=NR; i>0; i--) print a[i]}')
 for c in $commits; do
   [ -f "$work/specs/$c.$ext" ] || git -C "$work/repo" show "$c:$file" > "$work/specs/$c.$ext"
 done

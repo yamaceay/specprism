@@ -6,6 +6,7 @@
 # WORKDIR   where to clone and write results (default: a new temporary directory)
 # VERSIONS  how many of the latest versions to compare (default: 11)
 # SPECPRISM the command to run (default: specprism)
+# UNTIL     the last commit to use (default: HEAD), so the selection does not move
 #
 # Prints one line per pair (findings by severity, time) and writes each pair's
 # JSON and Markdown report to WORKDIR/out.
@@ -14,6 +15,7 @@ set -euo pipefail
 work=${1:-$(mktemp -d)}
 count=${2:-11}
 specprism=${SPECPRISM:-specprism}
+until=${UNTIL:-HEAD}
 file=latest/openapi.spec3.json
 
 mkdir -p "$work/specs" "$work/out"
@@ -22,7 +24,7 @@ if [ ! -d "$work/repo" ]; then
 fi
 
 # One spec per version name (the last commit wins when a version was published twice).
-git -C "$work/repo" log --format='%h %s' -- "$file" | awk '{print $1, $NF}' | head -n $((count * 2)) |
+git -C "$work/repo" log --format='%h %s' "$until" -- "$file" | awk '{print $1, $NF}' | head -n $((count * 2)) |
   while read -r commit version; do
     [ -f "$work/specs/$version.json" ] || git -C "$work/repo" show "$commit:$file" > "$work/specs/$version.json"
   done

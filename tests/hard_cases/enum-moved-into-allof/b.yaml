@@ -1,0 +1,20 @@
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /paint:
+    get:
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Paint"}
+components:
+  schemas:
+    Paint:
+      type: object
+      properties:
+        color: {type: string}
+      allOf:
+        - properties:
+            color: {enum: [red]}

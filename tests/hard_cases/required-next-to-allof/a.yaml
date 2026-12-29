@@ -1,0 +1,29 @@
+openapi: 3.0.1
+info: {title: t, version: "1"}
+paths:
+  /nest:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Req"}
+      responses:
+        "200": {description: ok}
+components:
+  schemas:
+    Base:
+      type: object
+      properties:
+        name: {type: string}
+      additionalProperties: false
+    Req:
+      allOf:
+        - $ref: "#/components/schemas/Base"
+        - type: object
+          properties:
+            parts:
+              type: array
+              items: {type: string}
+          additionalProperties: false
+

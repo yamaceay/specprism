@@ -75,6 +75,11 @@ directory, 1,967 of 1,970 OpenAPI 3 specs from 701 providers load and diff
 cleanly, and all 295 version pairs check
 ([case study](https://yamaceay.github.io/specprism/case-studies/apisguru/)).
 
+Six changes that other tools are on record getting wrong (false alarms on
+refactored `allOf`, an enum written as `const`, a missed new required field)
+are kept as tests, so specprism's verdict on each is pinned
+([hard cases](https://yamaceay.github.io/specprism/case-studies/hard-cases/)).
+
 ## Install
 
 Python 3.11 or newer.

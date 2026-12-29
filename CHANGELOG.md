@@ -3,6 +3,21 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- A name a request schema requires next to `allOf` (the shape NSwag and
+  FastEndpoints emit for derived types) is now breaking when added, as
+  `required` is. It was a warning, so CI passed on a new required field.
+  Dropping one from a response is breaking too.
+
+### Documentation
+
+- Case study "Hard cases": six changes other tools are on record getting
+  wrong, as minimal spec pairs under `tests/hard_cases/` whose verdicts the
+  tests pin.
+
 ## 0.10.2 (2026-12-29)
 
 ### Added

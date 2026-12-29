@@ -1,0 +1,14 @@
+openapi: 3.1.0
+info: {title: t, version: "1"}
+paths:
+  /pay:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind: {type: string, const: card}
+      responses:
+        "200": {description: OK}

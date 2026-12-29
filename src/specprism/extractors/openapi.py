@@ -122,6 +122,12 @@ Canonicalization (configurable)
                    first wins).
 ``expand_refs``    components, and refs into a schema, are inlined where used
                    (they are still emitted); recursion stops at a ``ref`` attr.
+``drop_ref_siblings``  in a Swagger 2.0 or OpenAPI 3.0 spec, keys next to a
+                   ``$ref`` are dropped, as those versions say they are ignored
+                   (3.1 allows them, so it keeps them).  Off in every profile:
+                   tools such as code generators read them, and converters
+                   such as swagger2openapi drop them, so by default a
+                   migration shows what was lost.
 
 Profiles: ``strict`` (none), ``standard`` (all but flatten_allof and
 expand_refs; default), ``lenient`` (standard + flatten_allof).  Rules scope switches to selector
@@ -205,6 +211,7 @@ class Canon(BaseModel):
     invert_not: bool | None = None
     flatten_allof: bool | None = None
     expand_refs: bool | None = None
+    drop_ref_siblings: bool | None = None
 
 
 class CanonRule(Canon):
@@ -217,7 +224,7 @@ class CanonRule(Canon):
 
 
 _STANDARD = Canon(fold_nulls=True, sort_enums=True, const_as_enum=True, unwrap_unions=True,
-                  invert_not=True, flatten_allof=False, expand_refs=False)
+                  invert_not=True, flatten_allof=False, expand_refs=False, drop_ref_siblings=False)
 
 PROFILES: dict[str, Canon] = {
     "strict": Canon(**dict.fromkeys(Canon.model_fields, False)),
@@ -406,6 +413,8 @@ class _Extractor:
         self._stack: list[str] = []          # refs being inlined, as file#pointer (cycle guard)
         self._warned: set[str] = set()
         self._inners: dict[str, str] = {}    # ref attrs made by _inner -> the $ref they come from
+        version = str(self.spec.get("openapi", ""))
+        self._siblings_ignored = "swagger" in self.spec or version.startswith("3.0")
 
         schema: Build = partial(self._schema, "openapi.schema")
         content = self._group(self._obj("openapi.media", {"schema": schema}))
@@ -658,7 +667,8 @@ class _Extractor:
         pushed, ref = 0, {}
         try:
             while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str):
-                rest = {k: v for k, v in raw.items() if k != "$ref"}
+                drop = self.cfg.at(sel).drop_ref_siblings and self._siblings_ignored
+                rest = {} if drop else {k: v for k, v in raw.items() if k != "$ref"}
                 key = self._key(target, self._here(), raw)
                 expand = self.cfg.at(sel).expand_refs
                 component = self._component(key)

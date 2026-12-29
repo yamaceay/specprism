@@ -22,6 +22,20 @@ rules:
       kind: [openapi.schema, openapi.parameter, openapi.request, openapi.response,
              openapi.header, openapi.securityScheme, openapi.example, openapi.link]
     severity: info
+  # ... and so is a whole group of them, which goes when its last component
+  # does; endpoints, webhooks and tags are on the wire themselves.
+  - match: "*:*"
+    when: {op: [removed, renamed], kind: openapi.group}
+    severity: info
+  - match: "*:endpoints"
+    when: {op: [removed, renamed]}
+    severity: breaking
+  - match: "*:webhooks"
+    when: {op: [removed, renamed]}
+    severity: breaking
+  - match: "*:tags"
+    when: {op: [removed, renamed]}
+    severity: breaking
   # ... and a union member whose made-up name changed (its ref target or
   # title): what it allows is diffed below the rename and judged there.
   - match: "*:**/oneOf/*"

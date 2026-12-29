@@ -208,6 +208,7 @@ Configurable clean-up, as a profile plus scoped rules (last match wins):
 | `invert_not`    |        | ✓                  | ✓       |
 | `flatten_allof` |        |                    | ✓       |
 | `expand_refs`   |        |                    |         |
+| `drop_ref_siblings` |    |                    |         |
 
 ```yaml
 sources:
@@ -219,6 +220,13 @@ sources:
       - match: "api:endpoints/**"   # inline components under endpoints only
         expand_refs: true
 ```
+
+`drop_ref_siblings` drops the keys next to a `$ref` in a Swagger 2.0 or
+OpenAPI 3.0 spec, which those versions say are ignored. 3.1 allows them, so
+it keeps them. The switch is off in every profile. Code generators such as
+AutoRest read `readOnly` or `description` next to a `$ref`, and converters
+such as swagger2openapi drop them, so by default a migration shows what was
+lost. Turn it on to compare only what the version itself defines.
 
 On the command line, `--expand-refs` and `--flatten-allof` add a
 `match: "**"` rule to every OpenAPI source (two spec files are an implicit

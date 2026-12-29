@@ -724,3 +724,14 @@ def test_a_ref_into_a_schema_carries_its_use() -> None:
     a, b = api(["p", "q"]), api(["p"])
     assert a.get("api:schemas/X").attrs["@used_in"] == ["input", "output"]
     assert not judge(diff(a, b), a, b).ok                # the request no longer accepts q
+
+
+def test_a_whole_component_group_goes_like_its_components() -> None:
+    body = {"content": {"application/json": {"schema": OBJ}}}
+    a = _spec(paths={"/x": {"post": _op(None, None, None, False)}, "/y": {"get": _op(None, None, None, False)}},
+              components={"requestBodies": {"Pet": body}, "schemas": {"Old": OBJ, "Keep": OBJ}})
+    b = _spec(paths={"/x": {"post": _op(None, None, None, False)}}, components={"schemas": {"Keep": OBJ}})
+    assert _severities(a, b) == {"removed api:requestBodies": "info", "removed api:schemas/Old": "info",
+                                 "removed api:endpoints/GET ~1y": "breaking"}
+    c = _spec(components={"schemas": {"Keep": OBJ}})                   # every endpoint gone
+    assert _severities(a, c)["removed api:endpoints"] == "breaking"

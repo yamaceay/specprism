@@ -6,8 +6,7 @@ committed file match the code? We took four public projects that commit
 their spec next to a script that exports it, ran that script at each of
 their last 40 commits that touched the API, and compared the result with
 the spec committed at the same commit, using the drift checks
-`specprism init --fastapi --spec` writes (specprism at commit
-[`8f4974d`](https://github.com/yamaceay/specprism/commit/8f4974d)).
+`specprism init --fastapi --spec` writes (specprism 0.13.0).
 
 ## Results
 
@@ -92,6 +91,6 @@ findings and whether the two files are byte for byte the same. To use the
 same specprism:
 
 ```bash
-uv venv sp && uv pip install --python sp/bin/python "specprism @ git+https://github.com/yamaceay/specprism@8f4974d"
+uv venv sp && uv pip install --python sp/bin/python specprism==0.13.0
 SPECPRISM=sp/bin/specprism bench/fastapi_drift.sh WORKDIR
 ```

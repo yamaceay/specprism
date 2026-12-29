@@ -66,6 +66,9 @@ STYLES: dict[str, dict[str, tuple[str, bool] | None]] = {
     "ssv": {"query": ("spaceDelimited", False), "formData": ("spaceDelimited", False)},
     "pipes": {"query": ("pipeDelimited", False), "formData": ("pipeDelimited", False)},
     "multi": {"query": ("form", True), "formData": None}}
+# schema keywords whose value is a schema (or a list of them), and those mapping names to schemas
+SUBSCHEMA = frozenset({"items", "allOf", "anyOf", "oneOf", "not", "additionalProperties"})
+SUBSCHEMAS = frozenset({"properties", "patternProperties"})
 FLOWS = {"implicit": "implicit", "password": "password", "application": "clientCredentials",
          "accessCode": "authorizationCode"}
 
@@ -276,12 +279,17 @@ class _Converter:
     # -- schemas -------------------------------------------------------------
 
     def schema(self, s: Any) -> Any:
-        """*s* with refs rewritten and the 2.0-only keywords translated, all the way down."""
-        if isinstance(s, list):
-            return [self.schema(v) for v in s]
+        """*s* with refs rewritten and the 2.0-only keywords translated, in it and its
+        sub-schemas only: literal data (``example``, ``default``, ``enum``, ``x-*``) stays as written."""
         if not isinstance(s, dict):
             return s
-        out = {k: self.schema(v) for k, v in s.items() if k != "x-nullable"}
+        out = {k: v for k, v in s.items() if k != "x-nullable"}
+        for key in SUBSCHEMA & s.keys():
+            v = s[key]
+            out[key] = [self.schema(x) for x in v] if isinstance(v, list) else self.schema(v)
+        for key in SUBSCHEMAS & s.keys():
+            if isinstance(v := s[key], dict):
+                out[key] = {name: self.schema(x) for name, x in v.items()}
         if isinstance(ref := s.get("$ref"), str):
             for old, new in REFS.items():
                 if ref.startswith(old):

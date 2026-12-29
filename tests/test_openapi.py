@@ -24,6 +24,7 @@ from specprism.core.diff import diff
 from specprism.core.gitio import DirFiles, Files, GitFiles
 from specprism.core.ir import Document
 from specprism.core.serialize import dump, dump_obj
+from specprism.extractors import swagger2
 from specprism.extractors.openapi import OpenAPI, OpenAPIConfig, UsageRule, extract, extract_file, load_spec
 
 ROOT = Path(__file__).parent.parent
@@ -349,6 +350,15 @@ paths:
     assert doc.get("api:endpoints/POST ~1json/request").attrs["ref"] == "api:requestBodies/pet"
     assert doc.get("api:endpoints/POST ~1xml/request/content/application~1xml/schema") is not None
     assert doc.get("api:requestBodies/pet/content/application~1json/schema") is not None
+
+
+def test_swagger_2_literal_data_stays_as_written() -> None:
+    data = {"name": "a.txt", "type": "file", "x-nullable": True, "$ref": "#/definitions/Pet"}
+    s = {"type": "object", "example": data, "default": data, "enum": [data], "x-meta": data,
+         "properties": {"f": {"type": "file", "example": data}}}
+    out = swagger2.convert({"swagger": "2.0", "definitions": {"S": s}})["components"]["schemas"]["S"]
+    assert out["example"] == out["default"] == out["enum"][0] == out["x-meta"] == data
+    assert out["properties"]["f"] == {"type": "string", "format": "binary", "example": data}
 
 
 def test_swagger_2_nodes_point_into_the_2_0_file() -> None:

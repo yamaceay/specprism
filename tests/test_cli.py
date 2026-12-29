@@ -227,6 +227,17 @@ def test_scope_new_entries_retire_once_committed(repo: Path) -> None:
     run("check", "--base", str(baseline), code=1)
 
 
+def test_a_directory_with_one_spec_needs_no_project_file(repo: Path) -> None:
+    # The repo fixture's spec moves to ./openapi.yaml and its project file goes: a standard setup.
+    subprocess.run(["git", "mv", "spec/openapi.yaml", "openapi.yaml"], check=True, capture_output=True)
+    subprocess.run(["git", "rm", "-q", "specprism.yaml"], check=True, capture_output=True)
+    subprocess.run(["git", "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "flat"], check=True)
+    with pytest.warns(UserWarning, match="reading openapi.yaml as the spec and knowhow/ as know-how"):
+        run("check", "--base", "HEAD")                                    # v1 -> v2, explained by knowhow/
+    (repo / "swagger.json").write_text("{}")
+    assert "found openapi.yaml and swagger.json" in fail("check", "--base", "HEAD")
+
+
 def test_init_writes_a_valid_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     run("init")

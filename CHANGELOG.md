@@ -3,6 +3,16 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Added
+
+- A repository with one spec at its root (`openapi.yaml`, `openapi.yml`,
+  `openapi.json`, `swagger.yaml`, `swagger.yml` or `swagger.json`) needs no
+  `specprism.yaml`:
+  `check --base origin/main` reads it as `api`, and `knowhow/` as know-how
+  if it exists, and says so. With two such files it asks for a project file.
+
 ## 0.13.0 (2026-12-29)
 
 ### Added

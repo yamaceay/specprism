@@ -80,13 +80,33 @@ class Tuning:
 # Loading
 # ---------------------------------------------------------------------------
 
+SPEC_NAMES = ("openapi.yaml", "openapi.yml", "openapi.json", "swagger.yaml", "swagger.yml", "swagger.json")
+
+
 def project(config: Path | None, *, required: bool) -> Project | None:
     path = config or Path(FILENAME)
     if config or path.exists():
         return Project.load(path)
     if required:
-        raise ValueError(f"no {FILENAME} here: pass spec files, or --config")
+        return detected()
     return None
+
+
+def detected() -> Project:
+    """The project of a directory with no project file but one spec in it (openapi.yaml, ...).
+
+    A standard setup needs no configuration: the spec is read as ``api``, and
+    ``knowhow/``, if there is one, is the know-how.
+    """
+    found = [name for name in SPEC_NAMES if Path(name).is_file()]
+    if len(found) != 1:
+        also = f" (found {' and '.join(found)})" if found else ""
+        raise ValueError(f"no {FILENAME} here{also}: pass spec files, run 'specprism init', or --config")
+    knowhow = "knowhow/" if Path("knowhow").is_dir() else None
+    warnings.warn(f"no {FILENAME}: reading {found[0]} as the spec"
+                  + (" and knowhow/ as know-how" if knowhow else "")
+                  + "; 'specprism init' writes a project file to change that", stacklevel=2)
+    return Project(sources=[Source(namespace="api", extractor="openapi", path=found[0])], knowhow=knowhow)
 
 
 def implicit(spec: Path) -> Project:

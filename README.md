@@ -113,6 +113,15 @@ More in [examples/README.md](https://github.com/yamaceay/specprism/blob/main/exa
 
 ## Use it in your repository
 
+If the repository has one spec at its root (`openapi.yaml`, `openapi.json`,
+`swagger.yaml`, ...), no configuration is needed:
+
+```bash
+specprism check --base origin/main  # your working tree vs main; know-how from knowhow/, if there is one
+```
+
+For anything else, write a project file:
+
 ```bash
 specprism init                      # writes a starter specprism.yaml: list your sources
 specprism extract                   # look at the tree it builds

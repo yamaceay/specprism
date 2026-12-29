@@ -38,8 +38,9 @@ Swagger 2.0, first read in 0.11.0:
 | pairs from Swagger 2.0 to OpenAPI 3 that check | 1 of 1 | **1 of 1** |
 
 Over both formats, the median time against itself is 0.29 s. The slowest
-spec, Microsoft Graph beta (26 MB), takes 105 s against itself with the
-runs in parallel.
+spec, Microsoft Graph beta (26 MB), takes about 60 s against itself on its
+own; with every CPU busy running the other specs it gets close to the
+120 s limit (105 s in one run, just over it in another).
 
 ## What 0.6.0 failed on
 

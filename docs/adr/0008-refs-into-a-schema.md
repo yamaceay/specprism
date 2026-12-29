@@ -37,6 +37,11 @@ and drift checks read a use site through its `ref`, so without this
 exception a ref to a required property would make an optional one look
 required.
 
+For `@used_in`, such a ref counts as a use of the whole component it
+starts in. A request that refers into a response schema therefore makes
+that schema `input` too. This may judge more strictly than needed, but it
+never misses a break the copy used to catch.
+
 `expand_refs` still copies these refs, as it copies components.
 
 ## Consequences

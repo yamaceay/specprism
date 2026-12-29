@@ -798,9 +798,10 @@ def _mark_usage(api: Node, rules: list[UsageRule]) -> None:
     used: dict[str, set[str]] = {}
 
     def targets(node: Node) -> Iterator[str]:
-        """Components *node* refers to: its ``ref`` and its discriminator mapping."""
+        """Components *node* refers to: its ``ref`` (one into a schema counts for the whole
+        component it starts in, so the use is never missed) and its discriminator mapping."""
         if isinstance(ref := node.attrs.get("ref"), str):
-            yield ref
+            yield str(Selector(api.name, parse(ref).segments[:2]))
         for key, value in node.attrs.items():
             if key.startswith("discriminator.mapping.") and isinstance(value, str):
                 segs = _segments(value) if value.startswith("#") else ["components", "schemas", value]

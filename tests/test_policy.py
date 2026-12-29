@@ -712,3 +712,15 @@ def test_a_ref_into_a_schema_does_not_take_its_required() -> None:
     b = _api({"X": x, "Body": {"type": "object", "properties": {
         "c": _s(), "b": {"$ref": "#/components/schemas/X/properties/a"}}}}, body={"$ref": "#/components/schemas/Body"})
     assert judge(diff(a, b), a, b).ok                    # an optional request property is added
+
+
+def test_a_ref_into_a_schema_carries_its_use() -> None:
+    def api(values: list[str]) -> Document:
+        x = {"type": "object", "properties": {"a": _s(enum=values)}}
+        inner = {"$ref": "#/components/schemas/X/properties/a"}
+        return _api({"X": x}, body={"type": "object", "properties": {"a": inner}},
+                    response={"$ref": "#/components/schemas/X"})
+
+    a, b = api(["p", "q"]), api(["p"])
+    assert a.get("api:schemas/X").attrs["@used_in"] == ["input", "output"]
+    assert not judge(diff(a, b), a, b).ok                # the request no longer accepts q

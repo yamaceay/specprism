@@ -49,7 +49,11 @@ ERRORS = (ValueError, OSError, SyntaxError, yaml.YAMLError)
 
 
 def message(e: Exception) -> str:
-    """The error text without pydantic's documentation links."""
+    """The error text without pydantic's documentation links, or Python's errno prefix."""
+    if isinstance(e, FileNotFoundError) and e.filename:
+        return f"no such file: {e.filename}"
+    if isinstance(e, IsADirectoryError) and e.filename:
+        return f"is a directory, not a file: {e.filename}"
     return "\n".join(line for line in str(e).splitlines()
                      if not line.strip().startswith("For further information"))
 

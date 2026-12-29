@@ -61,8 +61,8 @@ with a small hand-written fixture that shows the pattern. Run them yourself
 when you change the diff, the policy or an extractor, and before a release.
 `bench/oasdiff.sh WORKDIR` runs oasdiff on the pairs one of those benchmarks
 left in WORKDIR, for the comparison in the case studies.
-`bench/apisguru.sh` loads every OpenAPI 3 spec in the APIs.guru directory
-(about 2,000) and checks consecutive versions of each API: run it when you
+`bench/apisguru.sh` loads every spec in the APIs.guru directory (about
+4,100, OpenAPI 3 and Swagger 2.0) and checks consecutive versions of each API: run it when you
 change how specs are read.
 
 ```bash

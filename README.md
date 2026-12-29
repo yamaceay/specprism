@@ -68,8 +68,8 @@ on the wire, while rewrites that mean the same thing (`enum: [x]` as
 Inside one dated version of GitHub's 14 MB spec, where GitHub promises no
 breaking changes, its three breaking findings over 60 commits are all real
 slips ([case study](https://yamaceay.github.io/specprism/case-studies/github/)). Across the APIs.guru
-directory, 1,967 of 1,970 OpenAPI 3 specs from 701 providers load and diff
-cleanly, and all 295 version pairs check
+directory, 4,128 of 4,138 specs from 701 providers (OpenAPI 3 and Swagger
+2.0) load and diff cleanly, and 1,472 of 1,480 version pairs check
 ([case study](https://yamaceay.github.io/specprism/case-studies/apisguru/)).
 
 Six changes that other tools are on record getting wrong (false alarms on

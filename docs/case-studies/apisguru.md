@@ -6,24 +6,38 @@ generators. The other case studies follow one API in depth; this one tests
 breadth: does specprism read whatever people actually publish?
 
 The snapshot (2026-04-20) holds 1,970 OpenAPI 3 specs and 2,168 Swagger 2.0
-specs, which specprism doesn't read. For every OpenAPI 3 spec:
+specs. specprism reads Swagger 2.0 since 0.11.0; before, the runs covered
+OpenAPI 3 only. For every spec:
 
 - **against itself:** `specprism diff --exit-code spec spec` must load it and
   find nothing;
 - **against its previous version:** consecutive versions of the same API
-  (`adyen.com/CheckoutService/37` → `38`, 295 pairs) must go through
-  `specprism check`.
+  (`adyen.com/CheckoutService/37` → `38`) must go through `specprism check`:
+  295 OpenAPI 3 pairs, 1,184 Swagger 2.0 pairs, and one pair that migrates
+  from Swagger 2.0 to OpenAPI 3.
 
 Each run gets 120 seconds. This tests robustness, not verdicts: nobody has
 written down which of these version pairs break what.
 
 ## Results
 
-| | 0.6.0 | 0.7.0 |
-|---|---:|---:|
-| specs that load and diff empty against themselves | 1,946 (98.8%) | **1,967 (99.8%)** |
-| version pairs that check | 294 (99.7%) | **295 (100%)** |
-| median time against itself | 0.57 s | 0.40 s |
+OpenAPI 3:
+
+| | 0.6.0 | 0.7.0 | 0.11.0 |
+|---|---:|---:|---:|
+| specs that load and diff empty against themselves | 1,946 (98.8%) | 1,967 (99.8%) | **1,969 (99.9%)** |
+| version pairs that check | 294 (99.7%) | 295 (100%) | **295 (100%)** |
+| median time against itself | 0.57 s | 0.40 s | |
+
+Swagger 2.0, first read in 0.11.0:
+
+| | 0.11.0 |
+|---|---:|
+| specs that load and diff empty against themselves | **2,159 of 2,168 (99.6%)** |
+| version pairs that check | **1,176 of 1,184 (99.3%)** |
+| pairs from Swagger 2.0 to OpenAPI 3 that check | **1 of 1** |
+
+Over both formats, the median time against itself is 0.29 s.
 
 ## What 0.6.0 failed on
 
@@ -42,13 +56,19 @@ Errors that remain now say where: `file:line:column` for YAML and JSON.
 ## What is left
 
 - `bunq.com`: the file is not valid YAML.
-- The two Microsoft Graph specs, 26 MB of YAML with 7,419 paths: loading,
-  extracting and comparing take about 30 seconds, but the default text output
-  diffs two canonical YAML dumps of 1.4 million lines each, and Python's
-  `difflib` alone took minutes there. Anchoring the line diff on unique
-  lines, as patience diff does, brings it under a second
-  ([#36](https://github.com/yamaceay/specprism/pull/36)). `check` and the
-  other formats were not affected.
+- Nine versions of `azure.com/network-applicationGateway` (Swagger 2.0), and
+  eight pairs between them, run over 120 s. These specs refer deep inside
+  other schemas (`#/definitions/X/properties/ipConfiguration/...`), and such
+  a ref is copied in place; the copies hold more such refs, so one 200 KB
+  file grows to 15.8 million lines. Nothing about this is specific to
+  Swagger 2.0: pointing such refs at the node they name is
+  [#75](https://github.com/yamaceay/specprism/issues/75).
+
+The two Microsoft Graph specs that 0.7.0 left over (26 MB of YAML with 7,419
+paths) pass since [#36](https://github.com/yamaceay/specprism/pull/36): the
+default text output diffed two canonical YAML dumps of 1.4 million lines
+each, and Python's `difflib` alone took minutes there. Anchoring the line
+diff on unique lines, as patience diff does, brings it under a second.
 
 ## Reproduce
 
@@ -58,7 +78,7 @@ bench/apisguru.sh                # or: bench/apisguru.sh <workdir> <parallel job
 ```
 
 The script clones the directory (about 800 MB), runs both checks on every
-OpenAPI 3 spec, prints the success rates, the slowest specs and the
+spec, prints the success rates per format, the slowest specs and the
 failures grouped by message, and writes every run to `results.json`. It
 isn't part of CI: see
 [Contributing](../contributing.md#benchmarks-on-real-apis).

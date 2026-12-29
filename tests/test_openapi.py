@@ -317,9 +317,50 @@ def test_load_json_and_reject_non_openapi(tmp_path: Path) -> None:
     (tmp_path / "s.json").write_text(json.dumps(spec))
     assert extract_file(tmp_path / "s.json").get("api:schemas/S").attrs["minimum"] == 1e5
 
-    (tmp_path / "old.yaml").write_text("swagger: '2.0'\n")
-    with pytest.raises(ValueError, match="Swagger 2.0 is not supported: convert it to OpenAPI 3"):
-        load_spec(tmp_path / "old.yaml")
+    (tmp_path / "other.yaml").write_text("asyncapi: 3.0.0\n")
+    with pytest.raises(ValueError, match="not an OpenAPI 3.x or Swagger 2.0 document"):
+        load_spec(tmp_path / "other.yaml")
+
+
+SWAGGER = ROOT / "tests" / "swagger2"
+
+
+def test_swagger_2_extracts_like_its_openapi_3_version() -> None:
+    v2, v3 = extract_file(SWAGGER / "petstore_v2.yaml"), extract_file(SWAGGER / "petstore_v3.yaml")
+    assert v2.get("api").attrs.pop("swagger") == "2.0" and v3.get("api").attrs.pop("openapi") == "3.0.3"
+    assert diff(v2, v3) == []
+    assert len(list(v2.walk())) > 80                     # every part listed in the converter took part
+
+
+def test_swagger_2_nodes_point_into_the_2_0_file() -> None:
+    doc, lines = extract_file(SWAGGER / "petstore_v2.yaml"), (SWAGGER / "petstore_v2.yaml").read_text().splitlines()
+    for sel, needle in [("api:schemas/Pet", "Pet:"), ("api:endpoints/POST ~1pets~1{id}~1photo", "post:"),
+                        ("api:endpoints/GET ~1pets/responses/200", '"200":')]:
+        src = doc.get(sel).source
+        assert src.file.endswith("petstore_v2.yaml")
+        assert needle in lines[src.line - 2] + lines[src.line - 1]   # key line or first body line
+
+
+def test_swagger_2_without_an_equivalent_is_warned(tmp_path: Path) -> None:
+    (tmp_path / "s.yaml").write_text("""swagger: "2.0"
+info: {title: t, version: "1"}
+paths:
+  /x:
+    get:
+      parameters:
+        - {name: ids, in: query, type: array, items: {type: string}, collectionFormat: tsv}
+      responses: {"200": {description: ok, schema: {type: object}}}
+  /y:
+    get:
+      responses:
+        "200": {description: ok, schema: {$ref: "#/paths/~1x/get/responses/200/schema"}}
+""")
+    with pytest.warns(UserWarning) as caught:
+        doc = extract_file(tmp_path / "s.yaml")
+    messages = [str(w.message) for w in caught]
+    assert any("s.yaml:7: Swagger 2.0 collectionFormat tsv in query has no OpenAPI 3" in m for m in messages)
+    assert any("$ref #/paths/~1x/get/responses/200/schema points into a 2.0 structure" in m for m in messages)
+    assert doc.get("api:endpoints/GET ~1x/parameters/query/ids") is not None
 
 
 

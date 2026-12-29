@@ -1,5 +1,5 @@
 """
-openapi.py  -  OpenAPI 3.0 / 3.1 document -> canonical IR namespace node.
+openapi.py  -  OpenAPI 3.0 / 3.1 (or Swagger 2.0) document -> canonical IR namespace node.
 
 Layout (namespace ``api`` by default; ``kind`` on the right)::
 
@@ -149,6 +149,7 @@ from ..core.gitio import Files
 from ..core.ir import AttrValue, Document, Node, SourceRef
 from ..core.selector import Selector, match, parse_pattern
 from ..core.vocabulary import FALSE_BY_DEFAULT, is_default
+from . import swagger2
 
 PRODUCER = "openapi@1"
 GROUP = "openapi.group"
@@ -301,7 +302,9 @@ _C1 = re.compile("[\x80-\x84\x86-\x9f]")                  # not printable in YAM
 
 
 def parse_spec(text: str, name: str = "<spec>") -> dict[str, Any]:
-    """Parse JSON or YAML text; reject anything that is not OpenAPI 3.x.
+    """Parse JSON or YAML text; reject anything that is not OpenAPI 3.x or Swagger 2.0.
+
+    Swagger 2.0 comes back in the OpenAPI 3.0 shape (see ``swagger2``).
 
     YAML mappings remember their line, which becomes each node's ``source``.
     C1 control characters, usually an encoding slip inside a description, are
@@ -309,10 +312,9 @@ def parse_spec(text: str, name: str = "<spec>") -> dict[str, Any]:
     """
     data = _parse(text, name)
     if isinstance(data, dict) and str(data.get("swagger", "")).startswith("2."):
-        raise ValueError(f"{name}: Swagger 2.0 is not supported: convert it to OpenAPI 3 first "
-                         "(e.g. with swagger2openapi)")
+        return swagger2.convert(data, name)
     if not isinstance(data, dict) or not str(data.get("openapi", "")).startswith("3."):
-        raise ValueError(f"{name}: not an OpenAPI 3.x document")
+        raise ValueError(f"{name}: not an OpenAPI 3.x or Swagger 2.0 document")
     return data
 
 

@@ -1,0 +1,142 @@
+openapi: 3.0.3
+info: {title: Pets, version: "1.0"}
+servers:
+  - url: https://api.example.com/v1
+  - url: http://api.example.com/v1
+security:
+  - key: []
+components:
+  securitySchemes:
+    basicAuth: {type: http, scheme: basic}
+    key: {type: apiKey, name: X-Key, in: header}
+    oauth:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://example.com/auth
+          tokenUrl: https://example.com/token
+          scopes: {read: read pets}
+  parameters:
+    limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100}
+  requestBodies:
+    newPet:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/NewPet"}
+  responses:
+    NotFound:
+      description: not found
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+  schemas:
+    NewPet:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 50}
+        kind: {type: string, enum: [dog, cat]}
+        nickname: {type: string, nullable: true}
+    Pet:
+      type: object
+      discriminator: {propertyName: kind}
+      required: [id, name, kind]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        kind: {type: string}
+    Error:
+      type: object
+      properties:
+        message: {type: string}
+paths:
+  /pets:
+    get:
+      operationId: listPets
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - name: tags
+          in: query
+          style: form
+          explode: true
+          schema: {type: array, items: {type: string}}
+        - name: ids
+          in: query
+          style: form
+          explode: false
+          schema: {type: array, items: {type: integer}}
+        - name: X-Trace
+          in: header
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: pets
+          headers:
+            X-Total:
+              description: total
+              schema: {type: integer}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/Pet"}
+              example: [{id: 1, name: Rex, kind: dog}]
+    post:
+      operationId: addPet
+      requestBody: {$ref: "#/components/requestBodies/newPet"}
+      responses:
+        "201":
+          description: created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Pet"}
+  /pets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+    get:
+      operationId: getPet
+      security:
+        - oauth: [read]
+      responses:
+        "200":
+          description: a pet
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Pet"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      operationId: deletePet
+      responses:
+        "204": {description: deleted}
+  /pets/{id}/photo:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+    post:
+      operationId: uploadPhoto
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                caption: {type: string, description: shown below}
+      responses:
+        "200":
+          description: the stored photo
+          content:
+            image/png:
+              schema: {type: string, format: binary}

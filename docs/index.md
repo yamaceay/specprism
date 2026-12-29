@@ -15,15 +15,10 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
 
 | source | how |
 |---|---|
-| OpenAPI 3.0 / 3.1 | every path, operation, parameter, schema and `$ref` |
+| OpenAPI 3.0 / 3.1, Swagger 2.0 | every path, operation, parameter, schema and `$ref`; Swagger 2.0 is read as its OpenAPI 3.0 equivalent |
 | Python | statically (never imported), driven by rules; built-in presets for Pydantic, dataclasses and Typer |
 | JSON Schema | a schema or a bundle with `$defs`, such as the export of Pydantic, msgspec or marshmallow models |
 | a tree file | written by your own script, in any language (the format `specprism extract` writes) |
-
-Swagger 2.0 is not supported yet: convert it to OpenAPI 3 first (for example
-with [swagger2openapi](https://github.com/Mermade/oas-kit)). Reading it
-directly is [issue #54](https://github.com/yamaceay/specprism/issues/54);
-help is welcome.
 
 Other code languages (through tree-sitter), protobuf and SQL schemas are
 planned, not yet available. To compare code with its spec, the cheapest

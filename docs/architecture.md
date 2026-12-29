@@ -57,6 +57,7 @@ src/specprism/
   extractors/
     __init__.py       the Extractor interface, build(project, files) -> Document
     openapi.py        OpenAPI 3.0 / 3.1
+    swagger2.py       Swagger 2.0 -> the OpenAPI 3.0 shape, read by openapi.py
     pyrules/          Python, driven by YAML rules (ast only, never imports code)
   policies/*.yaml     built-in severity rules, one file per extractor
   presets/*.rules.yaml  built-in pyrules rule files (pydantic, dataclasses, typer)

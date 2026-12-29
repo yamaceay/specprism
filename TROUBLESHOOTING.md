@@ -10,7 +10,7 @@ This guide covers common problems with specprism, which reads OpenAPI specs and 
 
 ## A spec does not load
 
-- Check that the file is an OpenAPI 3.0 or 3.1 spec. Swagger 2.0 is not supported yet, so convert it to OpenAPI 3 first.
+- Check that the file is an OpenAPI 3.0 or 3.1, or a Swagger 2.0 spec: one of the top-level keys `openapi: 3.x` or `swagger: "2.0"`.
 - Validate that the YAML or JSON parses before running specprism again.
 - Run specprism extract to see whether the tree can be built before running a diff or check.
 

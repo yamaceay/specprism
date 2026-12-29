@@ -3,6 +3,17 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Added
+
+- Swagger 2.0 specs are read: they are converted to the OpenAPI 3.0 shape in
+  memory (`extractors/swagger2.py`) and extracted like any 3.0 spec, with the
+  same kinds, selectors and policy. A spec migrated from 2.0 to 3.0 diffs as
+  only what the migration changed, plus `swagger` and `openapi` on the `api`
+  node. Parts with no 3.0 equivalent (`collectionFormat: tsv`, refs deep into
+  a 2.0 path) are warned about, never dropped silently. (#54)
+
 ## 0.10.3 (2026-12-29)
 
 ### Fixed

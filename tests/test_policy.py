@@ -68,6 +68,9 @@ OBJ = {"type": "object", "properties": {"a": {"type": "string"}}}
 OBJ_REQ = {"type": "object", "required": ["a"], "properties": {"a": {"type": "string"}}}
 OBJ2 = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}
 OBJ2_REQ = {**OBJ2, "required": ["b"]}
+ALLOF = {"allOf": [{"$ref": "#/components/schemas/Base"}, OBJ]}
+ALLOF_REQ = {**ALLOF, "required": ["a"]}                   # required next to allOf: kept as requires
+BASE = {"Base": {"type": "object", "properties": {"n": {"type": "string"}}}}
 REF = {"$ref": "#/components/schemas/S"}
 REF_T = {"$ref": "#/components/schemas/T"}
 REF_BASE = {"$ref": "#/components/schemas/Base"}
@@ -94,6 +97,11 @@ HOOK_RESP = "api:webhooks/POST paid/responses/200/content/application~1json/sche
     (_api(response=OBJ_REQ), _api(response=OBJ), {f"modified {RESP}/properties/a required": "breaking"}),
     (_api(response={"type": "object"}), _api(response=OBJ_REQ),
      {f"added {RESP}/properties": "info"}),
+    # names required next to allOf are judged like required
+    (_api(BASE, body=ALLOF), _api(BASE, body=ALLOF_REQ), {f"modified {REQ} requires": "breaking"}),
+    (_api(BASE, response=ALLOF_REQ), _api(BASE, response=ALLOF), {f"modified {RESP} requires": "breaking"}),
+    (_api(BASE, response=ALLOF), _api(BASE, response=ALLOF_REQ), {f"modified {RESP} requires": "info"}),
+    (_api(BASE, body=ALLOF_REQ), _api(BASE, body=ALLOF), {f"modified {REQ} requires": "info"}),
     # request side: loosening never breaks callers
     (_api(body=OBJ_REQ), _api(body=OBJ), {f"modified {REQ}/properties/a required": "info"}),
     (_api(params=_param(True)), _api(params=_param(False)),

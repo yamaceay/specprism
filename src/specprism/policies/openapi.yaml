@@ -70,6 +70,12 @@ rules:
   # Dropping a guarantee that readers may rely on.
   - when: {kind: "openapi.*", op: modified, attr: required, attr_old: {required: true}}
     severity: breaking
+  # Names a schema requires without a property of its own (``required`` next
+  # to ``allOf``, or naming a property a referenced member defines) are judged
+  # like ``required``: a new name is a new obligation, a dropped one a lost
+  # guarantee.
+  - when: {kind: "openapi.*", op: modified, attr: requires, delta: [added, removed]}
+    severity: breaking
 
   # Constraints by direction.  Three shapes: an upper bound (or a flag that
   # restricts) tightens when it appears or decreases; a lower bound tightens
@@ -131,9 +137,15 @@ rules:
   - when: {kind: "openapi.*", op: modified, attr: required, attr_new: {required: true},
            context: {"@used_in": [output]}}
     severity: info
+  - when: {kind: "openapi.*", op: modified, attr: requires, delta: added,
+           context: {"@used_in": [output]}}
+    severity: info
   # Dropping "required" in data the API reads only loosens what it accepts.
   # (New required parts stay breaking, by the rules above.)
   - when: {kind: "openapi.*", op: modified, attr: required, attr_old: {required: true},
+           context: {"@used_in": [input]}}
+    severity: info
+  - when: {kind: "openapi.*", op: modified, attr: requires, delta: removed,
            context: {"@used_in": [input]}}
     severity: info
 

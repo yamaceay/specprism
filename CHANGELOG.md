@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.10.3 (2026-12-29)
 
 ### Fixed
 
@@ -17,6 +17,13 @@ while the version is 0.x, minor versions may change formats.
 - Case study "Hard cases": six changes other tools are on record getting
   wrong, as minimal spec pairs under `tests/hard_cases/` whose verdicts the
   tests pin.
+- The README and the docs site show the new icon, and the README the Glama
+  badge; `docs/mcp.md` lists Glama.
+
+Upgrading: a check that passed may now fail if a request schema gained a
+name in `required` next to its `allOf`. That is a real new obligation for
+callers. If it was intended, explain it with a know-how entry as for any
+breaking change. Nothing else changes in extraction, diffing or policy.
 
 ## 0.10.2 (2026-12-29)
 

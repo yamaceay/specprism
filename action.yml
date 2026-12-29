@@ -16,6 +16,13 @@ inputs:
       Extra arguments for `specprism check`, e.g.
       `--knowhow knowhow/` or `old.yaml new.yaml`. Quote as in a shell.
     default: ""
+  export:
+    description: >
+      Shell command that writes generated sources before the check, such as
+      `python scripts/export_openapi.py` from `specprism init --fastapi`. It
+      runs in the working tree and in a temporary checkout of the base, so
+      set up the app's dependencies in an earlier step.
+    default: ""
   version:
     description: >
       specprism version from PyPI. Default: the action's own tag
@@ -65,6 +72,7 @@ runs:
       env:
         SPECPRISM_BASE: ${{ inputs.base }}
         SPECPRISM_ARGS: ${{ inputs.args }}
+        SPECPRISM_EXPORT: ${{ inputs.export }}
         SPECPRISM_VERSION: ${{ inputs.version }}
         SPECPRISM_FROM: ${{ inputs.from }}
         SPECPRISM_COMMENT: ${{ inputs.comment }}

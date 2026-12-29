@@ -14,6 +14,9 @@ Paths are POSIX and relative to the project root (the directory holding
 ``specprism.yaml``).  A directory is listed without its hidden directories
 and ``__pycache__``.
 
+:func:`checkout` makes a temporary ``git worktree`` of a revision, for
+commands that must run in its files (``--export``); it is removed afterwards.
+
 Globs (:func:`select`): ``*`` and ``?`` stay within one path segment, ``**``
 spans any number of segments (``src/**/*.py`` matches ``src/a.py``).
 """
@@ -22,8 +25,11 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
-from collections.abc import Iterable
+import tempfile
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -100,6 +106,26 @@ def is_revision(root: Path, ref: str) -> bool:
     run = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "--end-of-options",
                           f"{ref}^{{commit}}"], capture_output=True)
     return run.returncode == 0
+
+
+@contextmanager
+def checkout(root: Path, ref: str) -> Iterator[Path]:
+    """*root* as it is at revision *ref*, in a temporary worktree that is removed afterwards."""
+    def git(*args: str) -> str:
+        run = subprocess.run(["git", "-C", str(root), *args], capture_output=True, encoding="utf-8")
+        if run.returncode:
+            raise ValueError(f"{ref}: {run.stderr.strip()}")
+        return run.stdout.strip()
+
+    sha = git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    top = Path(git("rev-parse", "--show-toplevel")).resolve()
+    tmp = Path(tempfile.mkdtemp(prefix="specprism-"))
+    git("worktree", "add", "--detach", "--quiet", str(tmp), sha)
+    try:
+        yield tmp / root.resolve().relative_to(top)
+    finally:
+        subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", str(tmp)], capture_output=True)
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def files_at(root: Path, ref: str | None) -> Files:

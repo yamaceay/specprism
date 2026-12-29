@@ -48,6 +48,7 @@ if [[ "$base" == origin/* ]] && ! git rev-parse --verify --quiet "$base^{commit}
     || die "could not fetch the base branch '$branch'"
 fi
 [[ -n "$base" ]] && args=(--base "$base" "${args[@]}")
+[[ -n "${SPECPRISM_EXPORT:-}" ]] && args+=(--export "$SPECPRISM_EXPORT")
 
 # --- run -------------------------------------------------------------------
 report="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/specprism-report.md"

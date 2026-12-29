@@ -36,8 +36,8 @@ from typing import Annotated, Any, TypeVar
 import typer
 import yaml
 
-from . import service
-from .core.config import FILENAME, TEMPLATE
+from . import service, starter
+from .core.config import FILENAME
 from .core.knowhow import migrate
 from .core.policy import Verdict
 from .core.report import Format, render
@@ -84,6 +84,9 @@ PolicyOpt = Annotated[Path | None, typer.Option("--policy", help="Policy file")]
 IgnoreAttr = Annotated[list[str] | None, typer.Option("--ignore-attr", help="Attr to ignore (repeatable)")]
 ShowSuppressed = Annotated[bool, typer.Option("--show-suppressed", help="List suppressed changes too")]
 Output = Annotated[Path | None, typer.Option("--output", "-o", help="Write to a file instead of stdout")]
+Export = Annotated[str | None, typer.Option(
+    "--export", help="Shell command that writes generated sources (e.g. an app's OpenAPI export), run "
+                     "in the working tree and in a temporary checkout of a git --base")]
 ExpandRefs = Annotated[bool, typer.Option("--expand-refs", help="OpenAPI: inline components where used")]
 FlattenAllOf = Annotated[bool, typer.Option("--flatten-allof", help="OpenAPI: merge allOf of plain objects")]
 DetectRenames = Annotated[bool, typer.Option("--detect-renames", help="Pair removed + added look-alikes")]
@@ -139,8 +142,9 @@ def extract(spec: Spec = None, config: Config = None, rev: Rev = None, output: O
 
 def _report(fmt: Format, specs: list[Path] | None, base: str | None, head: str | None,
             config: Path | None, knowhow: list[Path] | None, policy: Path | None, tuning: Tuning,
-            show_suppressed: bool, output: Path | None, *, check: bool = False) -> Verdict:
-    j = evaluate(specs, base, head, config, knowhow, policy, tuning, check=check)
+            show_suppressed: bool, output: Path | None, *, check: bool = False,
+            export: str | None = None) -> Verdict:
+    j = evaluate(specs, base, head, config, knowhow, policy, tuning, check=check, export=export)
     write(render(fmt, j.verdict, j.a, j.b, labels=j.labels, show_suppressed=show_suppressed), output)
     return j.verdict
 
@@ -152,13 +156,14 @@ def diff(specs: Specs = None, base: Base = None, head: Head = None, config: Conf
          knowhow: KnowhowOpt = None, policy: PolicyOpt = None, ignore_attr: IgnoreAttr = None,
          expand_refs: ExpandRefs = False, flatten_allof: FlattenAllOf = False,
          detect_renames: DetectRenames = False, show_suppressed: ShowSuppressed = False,
-         output: Output = None,
+         output: Output = None, export: Export = None,
          exit_code: Annotated[bool, typer.Option("--exit-code", help="Exit 1 if anything changed")] = False,
          no_descriptions: Annotated[bool, typer.Option("--no-descriptions", hidden=True)] = False) -> None:
     """Show what changed between A and B."""
     tuning = Tuning((*(ignore_attr or ()), *(["doc"] if no_descriptions else [])),
                     expand_refs, flatten_allof, detect_renames)
-    verdict = _report(fmt, specs, base, head, config, knowhow, policy, tuning, show_suppressed, output)
+    verdict = _report(fmt, specs, base, head, config, knowhow, policy, tuning, show_suppressed, output,
+                      export=export)
     if exit_code and any(f.status != "suppressed" for f in verdict.findings):
         raise typer.Exit(1)
 
@@ -170,14 +175,14 @@ def check(specs: CheckSpecs = None, base: Base = None, head: Head = None, config
           knowhow: KnowhowOpt = None, policy: PolicyOpt = None, ignore_attr: IgnoreAttr = None,
           expand_refs: ExpandRefs = False, flatten_allof: FlattenAllOf = False,
           detect_renames: DetectRenames = False, show_suppressed: ShowSuppressed = False,
-          output: Output = None) -> None:
+          output: Output = None, export: Export = None) -> None:
     """Diff + know-how + policy + drift; exit 1 on unexplained findings at a fail_on severity.
 
     Without --base (or with one spec file) only HEAD is checked: drift and expect entries.
     """
     tuning = Tuning(tuple(ignore_attr or ()), expand_refs, flatten_allof, detect_renames)
     if not _report(fmt, specs, base, head, config, knowhow, policy, tuning, show_suppressed, output,
-                   check=True).ok:
+                   check=True, export=export).ok:
         raise typer.Exit(1)
 
 
@@ -201,13 +206,23 @@ def parse(spec: Annotated[Path, typer.Argument()], output: Output = None) -> Non
 
 @app.command()
 @errors
-def init(force: Annotated[bool, typer.Option("--force", help="Overwrite an existing file")] = False) -> None:
-    """Write a starter specprism.yaml in the current directory."""
-    path = Path(FILENAME)
-    if path.exists() and not force:
-        raise ValueError(f"{FILENAME} exists (use --force to overwrite)")
-    path.write_text(TEMPLATE, encoding="utf-8")
-    typer.echo(f"Written to {path}; edit its sources, then run 'specprism extract'", err=True)
+def init(force: Annotated[bool, typer.Option("--force", help="Overwrite existing files")] = False,
+         fastapi: Annotated[str | None, typer.Option(
+             "--fastapi", help="Set up the FastAPI app module:attribute (e.g. app.main:app), read through its "
+                               "OpenAPI export")] = None,
+         spec: Annotated[str | None, typer.Option(
+             "--spec", help="With --fastapi: the committed spec that the app's export must agree with")] = None,
+         ) -> None:
+    """Write a starter specprism.yaml (and, with --fastapi, an export script and drift checks)."""
+    out = starter.files(fastapi, spec)
+    if not force and (found := [p for p in out if Path(p).exists()]):
+        raise ValueError(f"{', '.join(found)} exist{'s' * (len(found) == 1)} (use --force to overwrite)")
+    for name, text in out.items():
+        Path(name).parent.mkdir(parents=True, exist_ok=True)
+        Path(name).write_text(text, encoding="utf-8")
+        typer.echo(f"Written {name}", err=True)
+    typer.echo(f"Next: specprism check --export \"python {starter.SCRIPT}\"" if fastapi else
+               f"Next: edit the sources in {FILENAME}, then run 'specprism extract'", err=True)
 
 
 # -- know-how ---------------------------------------------------------------

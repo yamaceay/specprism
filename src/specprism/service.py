@@ -7,6 +7,12 @@ revisions.  A revision is a git revision, a directory or a stored baseline
 (the output of ``extract``); ``None`` is the working tree.  Relative paths
 are relative to the current directory.
 
+``export`` (``--export``) is a shell command that writes generated sources,
+such as a FastAPI app's OpenAPI document.  It runs in the project directory
+of the working tree and, for a git revision, of a temporary checkout of it,
+which is then read as a directory.  It runs only when a caller passes it:
+never from a project file, and never from the MCP server.
+
 The functions return values and raise one of :data:`ERRORS` for bad input,
 with a message meant for people (:func:`message`).  They never print or exit;
 warnings go through :mod:`warnings`.  ``check`` is :func:`evaluate` with
@@ -15,7 +21,10 @@ warnings go through :mod:`warnings`.  ``check`` is :func:`evaluate` with
 
 from __future__ import annotations
 
+import subprocess
 import warnings
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeGuard
@@ -26,7 +35,7 @@ from .core.compare import DiffRule, RenameSettings
 from .core.config import FILENAME, Project, Source
 from .core.diff import Change
 from .core.diff import diff as structural_diff
-from .core.gitio import Files, classify, files_at
+from .core.gitio import Files, checkout, classify, files_at
 from .core.ir import Document, Node
 from .core.knowhow import Issue, Knowhow, KnownChange, drift, entry_ids, lint, stale
 from .core.policy import Policy, Verdict, judge
@@ -125,14 +134,15 @@ class Pair:
 
 
 def pair(specs: list[Path] | None, base: str | None, head: str | None, config: Path | None,
-         tuning: Tuning = Tuning(), *, single: bool = False) -> Pair:
+         tuning: Tuning = Tuning(), *, single: bool = False, export: str | None = None) -> Pair:
     """A and B, their labels, and the project whose settings apply.
 
-    With *single*, one spec file or a missing ``base`` gives A = B.
+    With *single*, one spec file or a missing ``base`` gives A = B.  *export* runs first (see above).
     """
     if specs:
-        if len(specs) not in ((1, 2) if single else (2,)) or base or head:
-            raise ValueError(f"pass {'one or ' * single}two spec files, or --base/--head with a project")
+        if len(specs) not in ((1, 2) if single else (2,)) or base or head or export:
+            raise ValueError(f"pass {'one or ' * single}two spec files, or --base/--head (and --export) "
+                             "with a project")
         projects = [tuning.apply(implicit(s)) for s in specs]
         docs = [load(p, None) for p in projects]
         return Pair(docs[0], docs[-1], (str(specs[0]), str(specs[-1])), projects[-1])
@@ -141,8 +151,32 @@ def pair(specs: list[Path] | None, base: str | None, head: str | None, config: P
     if base is None and not single:
         raise ValueError("--base is required with a project")
     found = tuning.apply(found)
-    b, label = load(found, head), head or "working tree"
-    return Pair(b if base is None else load(found, base), b, (base or label, label), found)
+    label = head or "working tree"
+    with _exported(found.root, export, head, *([base] if base is not None else [])) as (h, *bs):
+        b = load(found, h)
+        return Pair(load(found, bs[0]) if bs else b, b, (base or label, label), found)
+
+
+@contextmanager
+def _exported(root: Path, command: str | None, *revs: str | None) -> Iterator[list[str | None]]:
+    """*revs* after running *command* in each: the working tree stays None, a git revision becomes
+    the directory of a temporary checkout of it."""
+    if not command:
+        yield list(revs)
+        return
+    with ExitStack() as stack:
+        out: list[str | None] = []
+        for rev in revs:
+            if rev is not None and classify(root, rev) != "revision":
+                raise ValueError(f"--export needs the working tree or a git revision, not {rev!r}")
+            where = root if rev is None else stack.enter_context(checkout(root, rev))
+            run = subprocess.run(command, shell=True, cwd=where, capture_output=True, encoding="utf-8")
+            if run.returncode:
+                tail = "\n".join((run.stderr or run.stdout).strip().splitlines()[-5:])
+                raise ValueError(f"--export at {rev or 'the working tree'}: {command!r} exited with "
+                                 f"{run.returncode}" + (f":\n{tail}" if tail else ""))
+            out.append(None if rev is None else str(where))
+        yield out
 
 
 def _knowhow_paths(paths: list[Path] | None, project: Project | None) -> list[Path]:
@@ -221,11 +255,11 @@ class Judged:
 
 def evaluate(specs: list[Path] | None = None, base: str | None = None, head: str | None = None,
              config: Path | None = None, knowhow: list[Path] | None = None, policy: Path | None = None,
-             tuning: Tuning = Tuning(), *, check: bool = False) -> Judged:
+             tuning: Tuning = Tuning(), *, check: bool = False, export: str | None = None) -> Judged:
     """Diff A and B (plus drift with *check*) and judge the changes with know-how and policy.
 
-    With *check*, one spec file or a missing *base* checks one revision."""
-    p = pair(specs, base, head, config, tuning, single=check)
+    With *check*, one spec file or a missing *base* checks one revision.  *export*: see above."""
+    p = pair(specs, base, head, config, tuning, single=check, export=export)
     kh = _active(load_knowhow(knowhow, p.project), knowhow, p.project, base)
     options = p.project.diff.resolve()
     changes = structural_diff(p.a, p.b, options) + (drift(kh, p.b, options) if check else [])

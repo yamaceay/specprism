@@ -3,6 +3,22 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Added
+
+- `specprism init --fastapi app.main:app` sets up a FastAPI app: an export
+  script that writes the app's OpenAPI document, and a project that reads
+  it. With `--spec openapi.yaml`, it also writes drift checks: the committed
+  spec and the export must have the same endpoints, parameters, status
+  codes and schemas, with the same constraints.
+- `check` and `diff` take `--export CMD`, a command that writes generated
+  sources. It runs in the working tree and in a temporary checkout of a git
+  `--base`, so an export that isn't committed can still be compared across
+  revisions. It runs only when passed explicitly, never from
+  `specprism.yaml` or the MCP server. (ADR 0009)
+- The GitHub Action takes an `export` input that does the same.
+
 ## 0.12.0 (2026-12-29)
 
 ### Changed

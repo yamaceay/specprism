@@ -40,6 +40,7 @@ adds it to the job summary, and fails the job on unexplained changes at a
 | `fail` | `true` | fail on exit code 1; errors (exit code 2) always fail |
 | `version` | the action's tag | specprism version from PyPI |
 | `from` | | install from a pip spec or path instead (e.g. `.`) |
+| `export` | | shell command that writes generated sources first (`--export`): in the PR's working tree and in a temporary checkout of the base |
 
 Outputs: `exit-code` (0, 1 or 2) and `report` (path of the Markdown report),
 for later steps:
@@ -52,6 +53,20 @@ for later steps:
           fail: "false"
       - if: steps.specprism.outputs.exit-code == '1'
         run: echo "needs an explanation before release"
+```
+
+For a FastAPI app set up with `specprism init --fastapi` (see the
+[tutorial](https://github.com/yamaceay/specprism/blob/main/TUTORIAL.md#spec--code-drift)),
+install the app first, so the export can import it:
+
+```yaml
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -e .
+      - uses: yamaceay/specprism@v0.12.0
+        with:
+          export: python scripts/export_openapi.py
 ```
 
 The same steps by hand, without the action, are `uvx specprism@0.12.0 check

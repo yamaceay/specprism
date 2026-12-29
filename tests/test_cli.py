@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -233,6 +234,70 @@ def test_init_writes_a_valid_project(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert [r.match for r in project.diff.rules] == ["code:**"]
     assert "exists" in runner.invoke(app, ["init"]).output
     run("init", "--force")
+
+
+EXPORT = "mkdir -p build && cp spec/openapi.yaml build/openapi.yaml"
+
+
+def test_export_runs_in_the_working_tree_and_a_checkout_of_the_base(repo: Path) -> None:
+    # spec/openapi.yaml is v1 at HEAD and v2 in the working tree; the project reads only the export
+    config = yaml.safe_load((repo / "specprism.yaml").read_text())
+    config["sources"][0]["path"] = "build/openapi.yaml"
+    (repo / "specprism.yaml").write_text(yaml.safe_dump(config))
+    assert "build/openapi.yaml" in fail("check", "--base", "HEAD")
+    run("check", "--base", "HEAD", "--export", EXPORT)               # v1 -> v2, explained by know-how
+    assert "op: modified" in run("diff", "--base", "HEAD", "--export", EXPORT, "-f", "changes")
+    worktrees = subprocess.run(["git", "worktree", "list"], capture_output=True, text=True, check=True)
+    assert len(worktrees.stdout.splitlines()) == 1                    # the checkout is gone
+
+
+def test_export_errors_say_where(repo: Path) -> None:
+    assert "--export at the working tree: 'exit 3' exited with 3" in fail("check", "--export", "exit 3")
+    # the know-how file is new in the working tree, so only the checkout of HEAD lacks it
+    error = fail("check", "--base", "HEAD", "--export", "test -f knowhow/payments.knowhow.yaml || echo no >&2; "
+                 "test -f knowhow/payments.knowhow.yaml")
+    assert error.startswith("error: --export at HEAD: ") and error.endswith("exited with 1:\nno\n")
+    assert "with a project" in fail("check", V1, V2, "--export", "true")
+    run("extract", "--output", "base.yaml")
+    assert "working tree or a git revision" in fail("check", "--base", "base.yaml", "--export", "true")
+
+
+APP = """class _App:
+    def openapi(self):
+        return {"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/pets": {"get": {
+            "responses": {"200": {"description": "ok"}}}}}}
+
+
+app = _App()
+"""
+
+
+def test_init_fastapi_sets_up_the_export_and_drift_checks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/main.py").write_text(APP)
+    spec = {"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/pets": {"post": {
+        "responses": {"201": {"description": "made"}}}}}}
+    (tmp_path / "openapi.yaml").write_text(yaml.safe_dump(spec))
+    run("init", "--fastapi", "app.main:app", "--spec", "openapi.yaml")
+    assert sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.suffix in (".yaml", ".py")) == [
+        "app/main.py", "knowhow/drift.knowhow.yaml", "openapi.yaml", "scripts/export_openapi.py", "specprism.yaml"]
+    export = f"'{sys.executable}' scripts/export_openapi.py"
+    report = run("check", "--export", export, code=1)
+    assert "`api:endpoints/POST ~1pets` · no counterpart" in report
+    assert "`impl:endpoints/GET ~1pets` · no counterpart" in report
+    spec["paths"]["/pets"] = {"get": {"responses": {"200": {"description": "ok"}}}}
+    (tmp_path / "openapi.yaml").write_text(yaml.safe_dump(spec))
+    run("check", "--export", export)
+    assert "exist" in fail("init", "--fastapi", "app.main:app")
+    run("init", "--fastapi", "app.main:app", "--force")               # without --spec: the export is the spec
+    assert Project.load(tmp_path / "specprism.yaml").sources[0].path == "build/openapi.json"
+
+
+def test_init_options_are_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert "--spec needs --fastapi" in fail("init", "--spec", "openapi.yaml")
+    assert "expected module:attribute" in fail("init", "--fastapi", "app.main")
 
 
 def test_version() -> None:

@@ -89,6 +89,21 @@ tree. If a name is both a path and a git revision, specprism stops and asks
 you to choose: `./name` for the path, `name^{commit}` for the revision. Know-how, policy and pyrules rule files are read from the working tree:
 they describe the change, or how to look at the code, not either side of it.
 
+**Generated sources.** Some sources exist only after a command runs, such
+as a FastAPI app's OpenAPI export, which is not committed. `--export`
+runs that command before reading. It runs in the working tree and, for a
+git `--base` or `--head`, in a temporary checkout of that revision, which is
+removed afterwards:
+
+```bash
+specprism check --base origin/main --export "python scripts/export_openapi.py"
+```
+
+The command runs only when it is passed: never from `specprism.yaml`, and
+never from the MCP server. It runs in the project directory with your
+environment, so the app's dependencies must be installed. A command that
+fails stops the check (exit code 2) and shows the last lines of its output.
+
 **Stored baseline.** Where CI cannot reach the base revision, commit the
 extracted tree and compare against it:
 
@@ -392,6 +407,32 @@ components.
 
 An `equivalence` with `map` or `compare` says that two nodes of **one
 revision** must agree, e.g. an OpenAPI schema and the model behind it.
+
+**FastAPI in one command.** A FastAPI app produces its own OpenAPI
+document (`app.openapi()`), so the code's side is that export:
+
+```bash
+specprism init --fastapi app.main:app --spec openapi.yaml
+specprism check --export "python scripts/export_openapi.py"
+```
+
+`init --fastapi` writes three files:
+- `scripts/export_openapi.py` writes `build/openapi.json` from the app.
+  Keep `build/` out of git.
+- `specprism.yaml` reads the committed spec as `api` and the export as
+  `impl`.
+- `knowhow/drift.knowhow.yaml` says the two must agree. It reports an
+  endpoint, parameter, status code, schema or property on one side only,
+  and a type, `required` flag or constraint that differs.
+
+Without `--spec`, there is no committed spec: the export is `api`, and
+`check --base origin/main --export ...` reports breaking changes in the spec
+the code produces. Both are ordinary project and know-how files, so edit
+them like any other. The CI setup is in
+[docs/ci.md](docs/ci.md#github-actions).
+
+The rest of this section builds such checks by hand, for other frameworks
+and for models that are read on their own.
 
 **The code's side, from its own export.** Most frameworks export their
 models as JSON Schema or OpenAPI, and that export knows inheritance,

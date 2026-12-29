@@ -15,3 +15,4 @@ is not edited once accepted: a later record supersedes it.
 | [0006](0006-ai-integration-through-mcp.md) | AI integration through MCP, not built-in drafting | accepted |
 | [0007](0007-readers.md) | Readers: standard exports first, rules second, your own third | accepted |
 | [0008](0008-refs-into-a-schema.md) | A ref into a schema points at its node | accepted |
+| [0009](0009-export-commands.md) | Generated sources come from a command that is passed explicitly | accepted |

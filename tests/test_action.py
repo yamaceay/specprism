@@ -178,3 +178,10 @@ def test_a_report_too_long_for_a_comment_is_cut_at_a_line(pr: Path) -> None:
     assert body.startswith("<!-- specprism-action -->\n\n" + report[:1000])
     assert body.endswith("…cut here: the full report is in the workflow run.")
     assert "--method POST" in log(fakes, "gh")
+
+
+def test_export_runs_before_the_check_on_both_sides(pr: Path) -> None:
+    # The export makes both sides v1, so the breaking change in the committed spec is gone.
+    code, outputs, fakes = action(pr, export=f"cp '{EX / 'catalog_v1.yaml'}' openapi.yaml")
+    assert "--export" in log(fakes, "uvx")
+    assert (code, outputs["exit-code"]) == (0, "0")

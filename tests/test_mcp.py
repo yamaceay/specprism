@@ -73,6 +73,7 @@ def test_the_tools_are_listed_and_read_only() -> None:
         assert (a.read_only_hint, a.idempotent_hint, a.destructive_hint, a.open_world_hint) == (
             True, True, False, False), t.name
         assert t.description and t.output_schema
+        assert "export" not in t.input_schema.get("properties", {}), t.name   # never runs commands
 
 
 def test_check_counts_match_the_cli_and_pages_cover_every_finding() -> None:

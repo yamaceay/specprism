@@ -112,6 +112,15 @@ specprism extract                   # look at the tree it builds
 specprism check --base origin/main  # your working tree vs main
 ```
 
+For a FastAPI app, one command sets up both checks: breaking changes in the
+spec the app produces, and drift between that and a committed spec:
+
+```bash
+specprism init --fastapi app.main:app --spec openapi.yaml
+specprism check --export "python scripts/export_openapi.py"                   # spec vs code
+specprism check --base origin/main --export "python scripts/export_openapi.py" # and vs main
+```
+
 `specprism.yaml` says what to read:
 
 ```yaml
@@ -153,7 +162,7 @@ Inputs, outputs and code scanning are in [docs/ci.md](https://github.com/yamacea
 
 | command | does |
 |---------|------|
-| `specprism init` | write a starter `specprism.yaml` |
+| `specprism init` | write a starter `specprism.yaml`; `--fastapi app.main:app` sets up a FastAPI app |
 | `specprism extract` | print the tree; `-o baseline.yaml` stores it as a baseline |
 | `specprism show SELECTOR` | print one node |
 | `specprism diff --base REV` | what changed (`-f text\|changes\|json\|md\|sarif`) |
@@ -165,7 +174,9 @@ Inputs, outputs and code scanning are in [docs/ci.md](https://github.com/yamacea
 `--base` and `--head` take a git revision, a directory or a stored
 baseline; `--head` defaults to the working tree. With two spec files
 instead of a project (`specprism check old.yaml new.yaml`), no
-configuration is needed. Exit codes: `0` ok, `1` check failed, `2` usage or
+configuration is needed. `--export CMD` runs a command that writes generated
+sources (such as an app's OpenAPI export) in the working tree and in a
+temporary checkout of a git `--base`, before reading them. Exit codes: `0` ok, `1` check failed, `2` usage or
 configuration error.
 
 ## Documentation

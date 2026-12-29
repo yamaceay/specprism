@@ -13,8 +13,9 @@
 # Each project's own export command runs in a Docker container: the code is
 # third-party, so it gets a fresh checkout of each commit, its dependencies
 # installed from the network, and no files from this machine besides the
-# read-only clone and the output directory.  Containers run as linux/amd64,
-# like CI runners: some locked packages have no wheels for other platforms.
+# read-only clone, the output directory and a uv cache of its own.  Containers
+# run as linux/amd64, like CI runners: some locked packages have no wheels for
+# other platforms (on Apple Silicon they run under emulation, and slowly).
 # Then, on this machine, `specprism init --fastapi --spec` sets up each
 # commit's results as a user would, and `specprism check --export` compares
 # the committed spec (api) with the export (impl).  Prints per repo how many
@@ -26,7 +27,8 @@ work=${1:-$(mktemp -d)}
 commits=${2:-40}
 shift $(( $# > 2 ? 2 : $# ))
 specprism=${SPECPRISM:-specprism}
-image=ghcr.io/astral-sh/uv:python3.12-bookworm
+# Pinned by digest, so uv and Python do not change under the script.
+image=ghcr.io/astral-sh/uv:python3.12-bookworm@sha256:85d4cb1afa769a7338e095b927bee941cf5ec92266c7424b3f6c0f2748567248
 
 # name | clone url | last commit | committed spec | paths whose commits count | install | export (writes $OUT)
 # Fields are split on "|", so commands use no pipes (nor ||).
@@ -52,7 +54,7 @@ for row in "${REPOS[@]}"; do
   git -C "$repo" log --first-parent --format=%H -n "$commits" "$until" -- $paths > "$work/$name.commits"
   mkdir -p "$out"
   echo "== $name: $(wc -l < "$work/$name.commits" | tr -d ' ') commits" >&2
-  docker run --rm --platform linux/amd64 -v "$repo:/src:ro" -v "$out:/out" -v specprism-drift-uv:/root/.cache/uv \
+  docker run --rm --platform linux/amd64 -v "$repo:/src:ro" -v "$out:/out" -v "specprism-drift-uv-$name:/root/.cache/uv" \
     -v "$work/$name.commits:/commits:ro" -e SPEC="$spec" -e INSTALL="$install" -e EXPORT="$export" \
     "$image" bash -c '
       reqs() {       # an old sdist may need setuptools (with pkg_resources, gone in 81) to build
@@ -113,7 +115,8 @@ for out in sorted((work / "out").iterdir()):
                 row["drift"] = [{"selector": f["selector"], "op": f["op"], "attr": f.get("attr")} for f in found]
                 same = subprocess.run([specprism, "diff", "--exit-code", f"committed{ext}", f"exported{ext}"],
                                       cwd=d, capture_output=True)
-                row["identical"] = same.returncode == 0
+                row["identical"] = same.returncode == 0      # the same API, as specprism reads it
+                row["bytes"] = (d / f"committed{ext}").read_bytes() == (d / f"exported{ext}").read_bytes()
         results.append(row)
 (work / "results.json").write_text(json.dumps(results, indent=1))
 
@@ -130,7 +133,8 @@ for repo in sorted({r["repo"] for r in results}):
     ok = [r for r in rows if "drift" in r]
     drifting = [r for r in ok if r["drift"]]
     print(f"\n{repo}: {len(rows)} commits, {len(ok)} exported, {len(drifting)} with drift, "
-          f"{sum(not r['identical'] for r in ok)} not identical")
+          f"{sum(not r['identical'] for r in ok)} not identical, "
+          f"{sum(not r['bytes'] and not r['drift'] for r in ok)} without drift but not byte for byte the same")
     for status, n in Counter(r["status"] for r in rows if "drift" not in r).items():
         print(f"  not measured ({status}): {n}")
     for k, n in Counter(kind(f) for r in drifting for f in r["drift"]).most_common(8):

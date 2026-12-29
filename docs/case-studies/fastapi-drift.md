@@ -6,8 +6,8 @@ committed file match the code? We took four public projects that commit
 their spec next to a script that exports it, ran that script at each of
 their last 40 commits that touched the API, and compared the result with
 the spec committed at the same commit, using the drift checks
-`specprism init --fastapi --spec` writes (specprism on `main` after
-0.13.0).
+`specprism init --fastapi --spec` writes (specprism at commit
+[`8f4974d`](https://github.com/yamaceay/specprism/commit/8f4974d)).
 
 ## Results
 
@@ -20,12 +20,14 @@ the spec committed at the same commit, using the drift checks
 
 Every project guards its spec, and three of the four matched their code on
 every commit we could measure. Where specprism found no drift, the two files
-were byte for byte the same: in this sample, a byte-for-byte guard would not
-have raised a false alarm either.
+were also byte for byte the same (the script compares the bytes of each
+pair): in this sample, a byte-for-byte guard such as `git diff --exit-code`
+would not have raised a false alarm either.
 
 ## The drift in hachi
 
-PR #1049 added `scan_status`, an enum with a default, to the `FileMeta`
+[PR #1049](https://github.com/OpenGigantic/hachi/pull/1049) (merged as
+`fa55a436`) added `scan_status`, an enum with a default, to the `FileMeta`
 response model, and did not regenerate the spec. specprism reports it at
 that merge:
 
@@ -34,9 +36,12 @@ that merge:
   <sub>drift check: fastapi-schemas</sub>
 ```
 
-The committed spec lacked the field for the next 26 merges to `main`, 18 of
-them among the commits we measured, over two days, until a CI fix
-regenerated it. hachi's own guard caught it too: its "Verify generated API
+The committed spec lacked the field for the next 26 merges to `main`, over
+two days, until a CI fix,
+[PR #1093](https://github.com/OpenGigantic/hachi/pull/1093) (merged as
+`aa39ba87`), regenerated it. 18 of those merges are among the commits we
+measured; the other 21 measured hachi commits, before #1049 and from #1093
+on, had no drift. hachi's own guard caught it too: its "Verify generated API
 artifacts are current" step failed from that first merge on. But the job it
 runs in was already failing on a type error before that merge, so its
 status did not change, and it stayed red until the fix.
@@ -71,13 +76,22 @@ like when it gets through, not how often it does.
 `bench/fastapi_drift.sh WORKDIR` reproduces these numbers. It pins each
 project's last commit, so the selection does not move as the projects do:
 the 40 latest first-parent commits up to that one that touch the API code or
-the spec. Each project's code runs in a Docker container (linux/amd64,
-Python 3.12), which checks out each commit, installs the dependencies from
+the spec. Each project's code runs in a Docker container from
+`ghcr.io/astral-sh/uv:python3.12-bookworm`, pinned by digest in the script
+(linux/amd64, Python 3.12), with a uv cache of its own so no project reads
+another's files. On Apple Silicon these containers run under emulation, and
+slowly. The container checks out each commit, installs the dependencies from
 that commit's own lock file (`uv.lock` or `poetry.lock`) and runs the
 project's own export. Installing the versions locked at the time matters:
 newer FastAPI and Pydantic versions write file uploads as `format: binary`, and a first
 run that installed the latest versions reported drift in hachi on every
 commit. On the host, each commit gets the files `specprism init --fastapi
 --spec` writes, and `specprism check --export` compares the committed spec
-with the export. `WORKDIR/results.json` lists every commit with its status
-and findings.
+with the export. `WORKDIR/results.json` lists every commit with its status,
+findings and whether the two files are byte for byte the same. To use the
+same specprism:
+
+```bash
+uv venv sp && uv pip install --python sp/bin/python "specprism @ git+https://github.com/yamaceay/specprism@8f4974d"
+SPECPRISM=sp/bin/specprism bench/fastapi_drift.sh WORKDIR
+```

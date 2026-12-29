@@ -20,6 +20,7 @@ components:
     limit:
       name: limit
       in: query
+      example: 20
       schema: {type: integer, minimum: 1, maximum: 100}
   requestBodies:
     newPet:
@@ -139,7 +140,7 @@ paths:
               required: [file]
               properties:
                 file: {type: string, format: binary}
-                caption: {type: string, description: shown below}
+                caption: {type: string, description: shown below, example: Rex}
                 labels: {type: array, items: {type: string}}
             encoding:
               labels: {style: form, explode: false}

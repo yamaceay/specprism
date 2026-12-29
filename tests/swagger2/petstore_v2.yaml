@@ -17,7 +17,7 @@ securityDefinitions:
 security:
   - key: []
 parameters:
-  limit: {name: limit, in: query, type: integer, minimum: 1, maximum: 100}
+  limit: {name: limit, in: query, type: integer, minimum: 1, maximum: 100, x-example: 20}
   newPet: {name: pet, in: body, required: true, schema: {$ref: "#/definitions/NewPet"}}
 responses:
   NotFound:
@@ -79,7 +79,7 @@ paths:
       produces: [image/png]
       parameters:
         - {name: file, in: formData, type: file, required: true}
-        - {name: caption, in: formData, type: string, description: shown below}
+        - {name: caption, in: formData, type: string, description: shown below, x-example: Rex}
         - {name: labels, in: formData, type: array, items: {type: string}}
       responses:
         "200":

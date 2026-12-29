@@ -26,6 +26,12 @@ Conversion
   ``encoding``).  2.0's default is ``csv``, so an array query parameter or
   form field without one is ``style: form, explode: false``.  Formats with
   no equivalent (``tsv``, ``ssv`` outside a query) are warned and dropped.
+  ``x-example``, the usual 2.0 extension for a parameter's example, becomes
+  its ``example`` (a form field's goes into its property schema).
+- ``consumes`` and ``produces`` default to ``application/json`` where neither
+  the operation nor the document gives them; 2.0 itself names no default
+  (swagger2openapi uses ``*/*``, so a migration made with it shows that
+  media type change).
 - A response's ``schema`` and ``examples`` go into one content entry per
   ``produces`` media type (an example of a type it lacks is warned about);
   ``examples`` without a ``schema`` keep their own media types.  Headers get
@@ -86,6 +92,12 @@ def _at(src: Any, data: dict[str, Any]) -> _Located:
 
 def _ext(raw: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in raw.items() if str(k).startswith("x-")}
+
+
+def _doc(p: dict[str, Any]) -> dict[str, Any]:
+    """A form field's description and example, for its property schema."""
+    out = {"description": p["description"]} if "description" in p else {}
+    return out | ({"example": p["x-example"]} if "x-example" in p else {})
 
 
 def convert(doc: dict[str, Any], name: str = "<spec>") -> dict[str, Any]:
@@ -206,8 +218,10 @@ class _Converter:
         if not isinstance(p, dict) or "$ref" in p:
             return {"$ref": p["$ref"].replace("#/parameters/", "#/components/parameters/")} \
                 if isinstance(p, dict) else p
-        out = {k: v for k, v in p.items()
-               if k in ("name", "in", "description", "required", "allowEmptyValue") or str(k).startswith("x-")}
+        out = {k: v for k, v in p.items() if k in ("name", "in", "description", "required", "allowEmptyValue")
+               or str(k).startswith("x-") and k != "x-example"}
+        if "x-example" in p:
+            out["example"] = p["x-example"]
         if style := self.style(p):
             out.update(style)
         out["schema"] = self.simple(p)
@@ -238,8 +252,7 @@ class _Converter:
 
     def form(self, params: list[Any], consumes: list[str], op: dict[str, Any]) -> dict[str, Any]:
         params = [self._target(p) for p in params]
-        props = {p["name"]: _at(p, {**self.simple(p), **({"description": p["description"]}
-                                                       if "description" in p else {})}) for p in params}
+        props = {p["name"]: _at(p, {**self.simple(p), **_doc(p)}) for p in params}
         schema: dict[str, Any] = {"type": "object", "properties": props}
         if required := [p["name"] for p in params if p.get("required")]:
             schema["required"] = required

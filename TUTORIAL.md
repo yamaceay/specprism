@@ -137,7 +137,11 @@ and policy: a body parameter becomes `request`, `definitions` become
 `schemas`, and so on. The `api` node keeps `swagger: "2.0"` as an attr, so a
 spec migrated from 2.0 to 3.0 diffs as only what the migration changed.
 Parts with no 3.0 equivalent (`collectionFormat: tsv`, a `$ref` deep into a
-2.0 path) are warned about with their file and line.
+2.0 path) are warned about with their file and line. Where neither the
+operation nor the document gives `consumes` or `produces`, `application/json`
+is assumed. 2.0 names no default, and swagger2openapi uses `*/*`, so a
+migration made with it shows that one media type change. A parameter's
+`x-example` becomes its `example`.
 
 Attrs at the value OpenAPI gives them when absent are left out, so writing a
 default out is not a change: `required: false`, `nullable: false`, and a

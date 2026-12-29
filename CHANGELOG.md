@@ -5,6 +5,13 @@ while the version is 0.x, minor versions may change formats.
 
 ## Unreleased
 
+### Added
+
+- Swagger 2.0: a parameter's `x-example`, the usual 2.0 extension for its
+  example, becomes its OpenAPI 3 `example`, as swagger2openapi does. The
+  tutorial says which media type is assumed when a spec gives no
+  `consumes` or `produces`.
+
 ### Fixed
 
 - A parameter or header that writes out OpenAPI's default `style` and

@@ -134,6 +134,9 @@ paths:
               properties:
                 file: {type: string, format: binary}
                 caption: {type: string, description: shown below}
+                labels: {type: array, items: {type: string}}
+            encoding:
+              labels: {style: form, explode: false}
       responses:
         "200":
           description: the stored photo

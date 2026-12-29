@@ -20,8 +20,9 @@ Conversion
   ``application/x-www-form-urlencoded``.
 - Other parameters take their ``type``, ``format``, ``items``, ``enum``,
   ``default`` and bounds into a ``schema``; ``collectionFormat`` becomes
-  ``style`` and ``explode``.  2.0's default is ``csv``, so an array query
-  parameter without one is ``style: form, explode: false``.  Formats with
+  ``style`` and ``explode`` (for a form field, in its media type's
+  ``encoding``).  2.0's default is ``csv``, so an array query parameter or
+  form field without one is ``style: form, explode: false``.  Formats with
   no equivalent (``tsv``, ``ssv`` outside a query) are warned and dropped.
 - A response's ``schema`` and ``examples`` go into one content entry per
   ``produces`` media type; its headers get a ``schema`` like parameters.
@@ -50,9 +51,11 @@ SCHEMA_KEYS = ("type", "format", "items", "default", "enum", "maximum", "exclusi
                "minimum", "exclusiveMinimum", "maxLength", "minLength", "pattern", "maxItems",
                "minItems", "uniqueItems", "multipleOf")
 # collectionFormat (csv when absent) -> style, explode; None: OpenAPI 3's default already
+# (a form field's goes into its media type's ``encoding``)
 STYLES: dict[str, dict[str, tuple[str, bool] | None]] = {
-    "csv": {"query": ("form", False), "path": None, "header": None, "formData": None},
-    "ssv": {"query": ("spaceDelimited", False)}, "pipes": {"query": ("pipeDelimited", False)},
+    "csv": {"query": ("form", False), "path": None, "header": None, "formData": ("form", False)},
+    "ssv": {"query": ("spaceDelimited", False), "formData": ("spaceDelimited", False)},
+    "pipes": {"query": ("pipeDelimited", False), "formData": ("pipeDelimited", False)},
     "multi": {"query": ("form", True), "formData": None}}
 FLOWS = {"implicit": "implicit", "password": "password", "application": "clientCredentials",
          "accessCode": "authorizationCode"}
@@ -223,8 +226,10 @@ class _Converter:
         media = [m for m in consumes if m in (FORM, MULTIPART)] or [MULTIPART if files else FORM]
         if not set(consumes) & {FORM, MULTIPART} and "consumes" in op:
             self.warn(op, f"formData parameters with consumes {consumes}: read as {media[0]}")
-        return _at(op, {"content": {m: {"schema": schema} for m in media},
-                        **({"required": True} if required else {})})
+        entry: dict[str, Any] = {"schema": schema}
+        if encoding := {p["name"]: style for p in params if (style := self.style(p))}:
+            entry["encoding"] = encoding
+        return _at(op, {"content": {m: entry for m in media}, **({"required": True} if required else {})})
 
     def response(self, r: Any, produces: list[str]) -> Any:
         if not isinstance(r, dict) or "$ref" in r:

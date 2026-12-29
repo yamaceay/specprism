@@ -76,6 +76,7 @@ paths:
       parameters:
         - {name: file, in: formData, type: file, required: true}
         - {name: caption, in: formData, type: string, description: shown below}
+        - {name: labels, in: formData, type: array, items: {type: string}}
       responses:
         "200":
           description: the stored photo

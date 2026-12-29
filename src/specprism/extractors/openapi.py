@@ -765,8 +765,10 @@ class _Extractor:
             elif k in SUBSCHEMA_MAPS and isinstance(value, dict) and nxt in value:
                 names, cur, i = [*names, k, nxt], value[nxt], i + 2
             elif k in STRUCTURAL and isinstance(value, list) and nxt and nxt.isdigit() and int(nxt) < len(value):
-                labels = _variant_names(value) if k in VARIANTS else [f"[{j}]" for j in range(len(value))]
-                names, cur, i = [*names, k, labels[int(nxt)]], value[int(nxt)], i + 2
+                label = (_variant_names(value) if k in VARIANTS else [f"[{j}]" for j in range(len(value))])[int(nxt)]
+                if k in VARIANTS and "[" in label:   # named by position, which fold_nulls can shift
+                    return None
+                names, cur, i = [*names, k, label], value[int(nxt)], i + 2
             else:
                 return None
         return str(Selector(self.ns, tuple(names))) if isinstance(cur, dict) else None

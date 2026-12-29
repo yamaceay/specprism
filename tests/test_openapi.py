@@ -649,13 +649,17 @@ def test_refs_into_a_schema_point_at_its_node(tmp_path: Path) -> None:
     spec = {"openapi": "3.0.3", "info": {"title": "t", "version": "1"}, "paths": {},
             "components": {"schemas": {"Root": {"type": "object", "properties": levels},
                                        "Alt": {"allOf": [{"title": "Base", "type": "object"}],
-                                               "properties": {"p": {"$ref": "#/components/schemas/Alt/allOf/0"}}}}}}
+                                               "properties": {"p": {"$ref": "#/components/schemas/Alt/allOf/0"}}},
+                                       "Or": {"oneOf": [{"type": "null"}, {"enum": ["a"]}, {"enum": ["b"]}],
+                                              "properties": {"q": {"$ref": "#/components/schemas/Or/oneOf/1"}}}}}}
     (tmp_path / "s.yaml").write_text(json.dumps(spec))
     doc = extract_file(tmp_path / "s.yaml")
     assert sum(1 for _ in doc.walk()) < 100
     assert doc.get("api:schemas/Root/properties/n0/properties/l").attrs["ref"] == "api:schemas/Root/properties/n1"
     # the one-member allOf is folded into Alt, so there is no node to point at
     assert doc.get("api:schemas/Alt/properties/p").attrs["$ref"] == "#/components/schemas/Alt/allOf/0"
+    # a member named by its position, which the folded null member shifts, is copied
+    assert doc.get("api:schemas/Or/properties/q").attrs == {"enum": ["a"]}
     spec["components"]["schemas"]["Root"]["properties"] = {k: v for k, v in levels.items() if k >= "n10"}
     expanded = _doc(spec, OpenAPIConfig(rules=[{"match": "**", "expand_refs": True}]))
     assert expanded.get("api:schemas/Root/properties/n10/properties/l/properties/r").attrs == {"type": "string"}

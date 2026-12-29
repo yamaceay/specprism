@@ -25,7 +25,9 @@ the node it names, the same way a component ref does:
 `#/components/schemas/Pet/properties/name` becomes
 `ref: api:schemas/Pet/properties/name`. Pointer segments map onto the
 tree's names: `properties/<name>`, `items`, and an `allOf` index becomes
-the member's name. Canonicalization can fold away the named node, for
+the member's name. A member named by its position (`[1]`) is still
+copied, because canonicalization can shift positions: `fold_nulls` drops a
+`null` member before members are named. Canonicalization can fold away the named node, for
 example a one-member `allOf`. Then the ref stays as a `$ref` attr holding
 the pointer, the form already used for refs the tree can't resolve.
 

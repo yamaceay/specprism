@@ -148,6 +148,13 @@ rules:
   - when: {kind: "openapi.*", op: modified, attr: requires, delta: removed,
            context: {"@used_in": [input]}}
     severity: info
+  # ... but a list that swaps names both adds and drops one: the unsafe side wins.
+  - when: {kind: "openapi.*", op: modified, attr: requires, delta: added,
+           context: {"@used_in": [input]}}
+    severity: breaking
+  - when: {kind: "openapi.*", op: modified, attr: requires, delta: removed,
+           context: {"@used_in": [output]}}
+    severity: breaking
 
   # A union member is a shape the data may take, judged like an enum value:
   # one that goes breaks those who write it (data the API reads); one that

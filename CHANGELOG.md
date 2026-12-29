@@ -3,6 +3,23 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Added
+
+- The `drop_ref_siblings` canonicalization switch drops keys next to a
+  `$ref` in Swagger 2.0 and OpenAPI 3.0 specs, which those versions say are
+  ignored (3.1 keeps them). It is off in every profile: tools read those
+  keys, and a converter that drops them is a change worth seeing.
+
+### Fixed
+
+- Removing the last component of a kind (so the whole `requestBodies` or
+  `schemas` group goes) was breaking, though removing any one component is
+  info: a component is on the wire only where something refers to it, and
+  each use is judged where it is. The group now follows its components.
+  Removing all endpoints, webhooks or tags stays breaking.
+
 ## 0.13.0 (2026-12-29)
 
 ### Added

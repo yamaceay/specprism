@@ -35,8 +35,12 @@ References
 ----------
 A ``$ref`` to ``#/components/<type>/<name>`` (types above) becomes
 ``attrs.ref = "api:<type>/<name>"`` and the component is emitted once, so a
-change to a shared schema is reported once.  ``$ref`` siblings are kept.
-Other refs (path items, callbacks, deep pointers) are inlined.  A ref that
+change to a shared schema is reported once.  A ``$ref`` into a schema of the
+spec (``#/components/schemas/X/properties/a/items``) becomes a ``ref`` to the
+node it names (``api:schemas/X/properties/a/items``) the same way, as that
+node is emitted already; copying it instead lets refs nested in it multiply
+the tree.  ``$ref`` siblings are kept.  Other refs (path items, callbacks,
+pointers into anything else) are inlined.  A ref that
 cannot be resolved, or that would recurse, is kept as ``attrs["$ref"]``.
 
 Refs into other files (``./schemas.yaml#/Pet``, ``../common/Error.yaml``) are
@@ -116,8 +120,8 @@ Canonicalization (configurable)
 ``flatten_allof``  ``allOf`` of plain objects is merged into its parent when no
                    keyword clashes (differing prose is not a clash; the outer or
                    first wins).
-``expand_refs``    components are inlined where used (they are still emitted);
-                   recursion stops at a ``ref`` attr.
+``expand_refs``    components, and refs into a schema, are inlined where used
+                   (they are still emitted); recursion stops at a ``ref`` attr.
 
 Profiles: ``strict`` (none), ``standard`` (all but flatten_allof and
 expand_refs; default), ``lenient`` (standard + flatten_allof).  Rules scope switches to selector
@@ -152,7 +156,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..core.config import Source
 from ..core.gitio import Files
 from ..core.ir import AttrValue, Document, Node, SourceRef
-from ..core.selector import Selector, match, parse_pattern
+from ..core.selector import Selector, match, parse, parse_pattern
 from ..core.vocabulary import FALSE_BY_DEFAULT, is_default
 from . import swagger2
 
@@ -401,6 +405,7 @@ class _Extractor:
         self._docs: dict[str, Any] = {self.path: spec}                         # parsed files, by path
         self._stack: list[str] = []          # refs being inlined, as file#pointer (cycle guard)
         self._warned: set[str] = set()
+        self._inners: dict[str, str] = {}    # ref attrs made by _inner -> the $ref they come from
 
         schema: Build = partial(self._schema, "openapi.schema")
         content = self._group(self._obj("openapi.media", {"schema": schema}))
@@ -441,6 +446,7 @@ class _Extractor:
             _add(node, self._operations(Node(kind=GROUP, name=key), spec.get(label), sel.child(key)))
         tags = {t["name"]: t for t in spec.get("tags") or () if isinstance(t, dict) and "name" in t}
         _add(node, self._group(self._tag)("tags", tags, sel.child("tags")))
+        _unpoint(node, self._inners)
         return node
 
     # -- generic builders ---------------------------------------------------
@@ -654,8 +660,11 @@ class _Extractor:
             while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str):
                 rest = {k: v for k, v in raw.items() if k != "$ref"}
                 key = self._key(target, self._here(), raw)
+                expand = self.cfg.at(sel).expand_refs
                 component = self._component(key)
-                keep = (component and not self.cfg.at(sel).expand_refs) or key in self._stack
+                if not component and not expand and (component := self._inner(key)):
+                    self._inners[component] = target
+                keep = (component and not expand) or key in self._stack
                 value = _MISSING if keep else self._pointer(key, target, raw)
                 if value is _MISSING:
                     ref = {"ref": component} if component else {"$ref": target}
@@ -738,6 +747,29 @@ class _Extractor:
                 and self._pointer(key, "", None) is not _MISSING):
             return str(Selector(self.ns, (segs[1], segs[2])))
         return None
+
+    def _inner(self, key: str | None) -> str | None:
+        """The selector of the node *key* names inside a schema of the spec itself
+        (``#/components/schemas/X/properties/a/items``), or None if it does not name one."""
+        file, _, frag = (key or "").partition("#")
+        segs = _segments(f"#{frag}") if key and file == self.path else None
+        if not segs or len(segs) < 4 or segs[:2] != ["components", "schemas"]:
+            return None
+        cur, names, i = (self.spec.get("components") or {}).get("schemas", {}).get(segs[2]), segs[1:3], 3
+        while i < len(segs):
+            if not isinstance(cur, dict) or "$ref" in cur:      # through a ref or a non-schema
+                return None
+            k, value, nxt = segs[i], cur.get(segs[i]), segs[i + 1] if i + 1 < len(segs) else None
+            if k in SUBSCHEMA:
+                names, cur, i = [*names, k], value, i + 1
+            elif k in SUBSCHEMA_MAPS and isinstance(value, dict) and nxt in value:
+                names, cur, i = [*names, k, nxt], value[nxt], i + 2
+            elif k in STRUCTURAL and isinstance(value, list) and nxt and nxt.isdigit() and int(nxt) < len(value):
+                labels = _variant_names(value) if k in VARIANTS else [f"[{j}]" for j in range(len(value))]
+                names, cur, i = [*names, k, labels[int(nxt)]], value[int(nxt)], i + 2
+            else:
+                return None
+        return str(Selector(self.ns, tuple(names))) if isinstance(cur, dict) else None
 
 
 # ---------------------------------------------------------------------------
@@ -843,6 +875,24 @@ def _scalar(v: Any) -> AttrValue:
 
 def _is_null(v: Any) -> bool:
     return isinstance(v, dict) and v.get("type") == "null" and v.keys() <= {"type", *PROSE}
+
+
+def _unpoint(api: Node, inners: dict[str, str]) -> None:
+    """Turn a ``ref`` made by ``_inner`` whose node canonicalization folded away (a one-member
+    ``allOf``, say) back into the ``$ref`` it came from, as a pointer the tree cannot resolve."""
+    def find(sel: str) -> Node | None:
+        node: Node | None = api
+        for seg in parse(sel).segments:
+            node = node.children.get(seg) if node else None
+        return node
+
+    missing = {sel for sel in inners if find(sel) is None}
+    stack = [api]
+    while missing and stack:
+        node = stack.pop()
+        if (ref := node.attrs.get("ref")) in missing:
+            node.attrs = {k: v for k, v in node.attrs.items() if k != "ref"} | {"$ref": inners[ref]}
+        stack.extend(node.children.values())
 
 
 def _wire_defaults(body: dict[str, Any]) -> dict[str, Any]:

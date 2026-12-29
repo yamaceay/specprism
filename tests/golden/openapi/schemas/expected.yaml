@@ -19,9 +19,7 @@ api:
         Deep:
           kind: openapi.schema
           attrs:
-            maxLength: 64
-            minLength: 1
-            type: string
+            ref: api:schemas/Pet/properties/name
         Dog:
           kind: openapi.schema
           children:

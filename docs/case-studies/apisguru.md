@@ -31,13 +31,15 @@ OpenAPI 3:
 
 Swagger 2.0, first read in 0.11.0:
 
-| | 0.11.0 |
-|---|---:|
-| specs that load and diff empty against themselves | **2,159 of 2,168 (99.6%)** |
-| version pairs that check | **1,176 of 1,184 (99.3%)** |
-| pairs from Swagger 2.0 to OpenAPI 3 that check | **1 of 1** |
+| | 0.11.0 | 0.12.0 |
+|---|---:|---:|
+| specs that load and diff empty against themselves | 2,159 of 2,168 (99.6%) | **2,168 of 2,168 (100%)** |
+| version pairs that check | 1,176 of 1,184 (99.3%) | **1,184 of 1,184 (100%)** |
+| pairs from Swagger 2.0 to OpenAPI 3 that check | 1 of 1 | **1 of 1** |
 
-Over both formats, the median time against itself is 0.29 s.
+Over both formats, the median time against itself is 0.29 s. The slowest
+spec, Microsoft Graph beta (26 MB), takes 105 s against itself with the
+runs in parallel.
 
 ## What 0.6.0 failed on
 
@@ -56,13 +58,14 @@ Errors that remain now say where: `file:line:column` for YAML and JSON.
 ## What is left
 
 - `bunq.com`: the file is not valid YAML.
-- Nine versions of `azure.com/network-applicationGateway` (Swagger 2.0), and
-  eight pairs between them, run over 120 s. These specs refer deep inside
-  other schemas (`#/definitions/X/properties/ipConfiguration/...`), and such
-  a ref is copied in place; the copies hold more such refs, so one 200 KB
-  file grows to 15.8 million lines. Nothing about this is specific to
-  Swagger 2.0: pointing such refs at the node they name is
-  [#75](https://github.com/yamaceay/specprism/issues/75).
+
+Nine versions of `azure.com/network-applicationGateway` (Swagger 2.0), and
+eight pairs between them, ran over 120 s in 0.11.0. These specs refer deep
+inside other schemas (`#/definitions/X/properties/ipConfiguration/...`),
+and such a ref was copied in place; the copies held more such refs, so one
+262 KB file grew to 15.8 million lines and took 283 s. Since 0.12.0 such a
+ref points at the node it names, as a component ref does
+([ADR 0008](../adr/0008-refs-into-a-schema.md)): the same file takes 0.3 s.
 
 The two Microsoft Graph specs that 0.7.0 left over (26 MB of YAML with 7,419
 paths) pass since [#36](https://github.com/yamaceay/specprism/pull/36): the

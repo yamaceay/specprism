@@ -96,6 +96,13 @@ On members: `required: true`, and `alias` for the wire name when it differs
 from the member's name. `type` may be spelled in the reader's own language
 (`int`, `Decimal`); know-how's type map translates it.
 
+A node that stands for another one carries `ref`, the other node's
+selector: a use of a component (`ref: api:schemas/Money`), or of a node
+inside a schema (`ref: api:schemas/Pet/properties/name`, ADR 0008).
+Policies and drift checks read such a node through its `ref`, its own attrs
+winning. It doesn't take a property's `required`, which belongs to the
+property's place in its parent (`Node.lent`).
+
 An attr at its default is left out, so an absent attr means its default:
 false for flags (`required`, `nullable`), true for `additionalProperties`,
 0 for `minLength`, `minItems` and `minProperties`. A parameter's or

@@ -60,6 +60,7 @@ nav:
           - 0005 Derived attrs: adr/0005-derived-attrs.md
           - 0006 AI through MCP: adr/0006-ai-integration-through-mcp.md
           - 0007 Readers: adr/0007-readers.md
+          - 0008 Refs into a schema: adr/0008-refs-into-a-schema.md
   - Project:
       - Changelog: changelog.md
       - Contributing: contributing.md

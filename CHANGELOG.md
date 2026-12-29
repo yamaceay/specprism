@@ -5,6 +5,17 @@ while the version is 0.x, minor versions may change formats.
 
 ## Unreleased
 
+### Changed
+
+- A `$ref` into a schema (`#/components/schemas/Pet/properties/name`)
+  becomes a `ref` to the node it names (`api:schemas/Pet/properties/name`),
+  as a component ref does, instead of a copy of it. Copies of copies made
+  the tree grow exponentially: a 262 KB Azure spec took 283 s and became
+  15.8 million lines, and now takes 0.3 s. A node that refers to a property
+  doesn't take that property's `required`. `expand_refs` still copies. For
+  specs with such refs the tree changes, so a stored baseline shows it once.
+  (ADR 0008, #75)
+
 ### Added
 
 - Swagger 2.0: a parameter's `x-example`, the usual 2.0 extension for its

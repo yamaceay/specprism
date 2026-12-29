@@ -166,7 +166,10 @@ api                                     openapi.api        info.*, openapi, serv
 
 - **References.** A `$ref` to `#/components/...` becomes `ref: api:schemas/Money`
   and the component is emitted once, so a change to a shared schema is
-  reported once.
+  reported once. A `$ref` into a schema works the same way:
+  `#/components/schemas/Pet/properties/name` becomes
+  `ref: api:schemas/Pet/properties/name`. `expand_refs` copies both kinds
+  where they are used (ADR 0008).
 - **Specs split across files.** `$ref: ./schemas/Pet.yaml` and
   `$ref: ../common/Error.yaml#/Error` are read relative to the file they are
   in, from the same revision as the spec, and their content is inlined there.

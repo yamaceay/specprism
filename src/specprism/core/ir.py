@@ -86,6 +86,11 @@ class Node(BaseModel):
 
     __hash__ = None  # type: ignore[assignment]
 
+    def lent(self) -> dict[str, AttrValue]:
+        """The attrs a node that ``ref``s this one takes from it: all but a property's
+        ``required``, which belongs to the property's place in its parent."""
+        return {k: v for k, v in self.attrs.items() if k != "required" or not self.kind.endswith(".property")}
+
     def add(self, child: Node) -> Node:
         """Attach *child*; raise if a sibling with the same name exists."""
         if child.name in self.children:

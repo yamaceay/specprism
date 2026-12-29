@@ -172,7 +172,7 @@ def _attrs(doc: Document, node: Node) -> dict[str, AttrValue]:
             target = None
         if target is None:
             break
-        out, node = {**target.attrs, **out}, target
+        out, node = {**target.lent(), **out}, target
     return out
 
 

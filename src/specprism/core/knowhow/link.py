@@ -99,5 +99,5 @@ def effective(doc: Document, node: Node) -> Node:
     while isinstance(ref := attrs.get("ref"), str) and ref not in seen and (target := doc.get(ref)):
         seen.add(ref)
         del attrs["ref"]
-        attrs, children = {**target.attrs, **attrs}, {**target.children, **children}
+        attrs, children = {**target.lent(), **attrs}, {**target.children, **children}
     return node.model_copy(update={"attrs": attrs, "children": children})

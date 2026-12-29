@@ -703,3 +703,12 @@ def test_usage_rules_judge_event_schemas_by_their_direction() -> None:
     assert severities(None) == {"seconds type": "breaking", "eagerness required": "breaking"}
     sent = OpenAPIConfig(usage=[UsageRule(match="api:schemas/LiveSession*", used_in=["output"])])
     assert set(severities(sent).values()) - {"info"} == set()
+
+
+def test_a_ref_into_a_schema_does_not_take_its_required() -> None:
+    x = {"type": "object", "required": ["a"], "properties": {"a": _s()}}
+    a = _api({"X": x, "Body": {"type": "object", "properties": {"c": _s()}}},
+             body={"$ref": "#/components/schemas/Body"})
+    b = _api({"X": x, "Body": {"type": "object", "properties": {
+        "c": _s(), "b": {"$ref": "#/components/schemas/X/properties/a"}}}}, body={"$ref": "#/components/schemas/Body"})
+    assert judge(diff(a, b), a, b).ok                    # an optional request property is added

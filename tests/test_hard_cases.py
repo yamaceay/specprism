@@ -38,4 +38,4 @@ def test_verdict(case: str) -> None:
     verdict = service.evaluate([CASES / case / "a.yaml", CASES / case / "b.yaml"]).verdict
     failing = {f"{f.change.op} {f.change.selector} {f.change.attr or ''}".strip() for f in verdict.failing}
     assert failing == EXPECTED[case]
-    assert verdict.ok is not EXPECTED[case]
+    assert verdict.ok == (not EXPECTED[case])

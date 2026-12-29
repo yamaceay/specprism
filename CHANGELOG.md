@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.10.2 (2026-12-29)
 
 ### Added
 
@@ -19,9 +19,14 @@ while the version is 0.x, minor versions may change formats.
 
 - `docs/mcp.md`: running the server without the `mcp` extra, and where it is
   listed (MCP Registry, HOL Guard).
+- `SUPPORT.md` (where to ask, and how to narrow a problem down with
+  `extract` and `show`) and `TROUBLESHOOTING.md` (common failures).
+- `AGENTS.md` holds the rules for coding agents and reviewers; `CLAUDE.md`
+  imports it.
 
 This release mainly brings the ownership marker to PyPI, which the registry
-reads before it accepts `server.json`.
+reads before it accepts `server.json`. Extraction, diffing and policy are
+unchanged, so baselines and know-how need no update.
 
 ## 0.10.1 (2026-12-25)
 

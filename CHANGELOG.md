@@ -3,23 +3,6 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
-
-### Added
-
-- The `drop_ref_siblings` canonicalization switch drops keys next to a
-  `$ref` in Swagger 2.0 and OpenAPI 3.0 specs, which those versions say are
-  ignored (3.1 keeps them). It is off in every profile: tools read those
-  keys, and a converter that drops them is a change worth seeing.
-
-### Fixed
-
-- Removing the last component of a kind (so the whole `requestBodies` or
-  `schemas` group goes) was breaking, though removing any one component is
-  info: a component is on the wire only where something refers to it, and
-  each use is judged where it is. The group now follows its components.
-  Removing all endpoints, webhooks or tags stays breaking.
-
 ## 0.13.0 (2026-12-29)
 
 ### Added
@@ -35,9 +18,23 @@ while the version is 0.x, minor versions may change formats.
   revisions. It runs only when passed explicitly, never from
   `specprism.yaml` or the MCP server. (ADR 0009)
 - The GitHub Action takes an `export` input that does the same.
+- The `drop_ref_siblings` canonicalization switch drops keys next to a
+  `$ref` in Swagger 2.0 and OpenAPI 3.0 specs, which those versions say are
+  ignored (3.1 keeps them). It is off in every profile: tools read those
+  keys, and a converter that drops them is a change worth seeing.
+
+### Fixed
+
+- Removing the last component of a kind (so the whole `requestBodies` or
+  `schemas` group goes) was breaking, though removing any one component is
+  info: a component is on the wire only where something refers to it, and
+  each use is judged where it is. The group now follows its components.
+  Removing all endpoints, webhooks or tags stays breaking.
 
 Upgrading: nothing changes for existing projects; `--export`, `init
---fastapi` and the Action's `export` input are new and used only when given.
+--fastapi`, the Action's `export` input and `drop_ref_siblings` are new and
+used only when given. A spec whose last component of a kind is removed
+now reports that as info, like the removal of each component.
 
 ## 0.12.0 (2026-12-29)
 

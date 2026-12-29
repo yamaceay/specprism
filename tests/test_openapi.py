@@ -366,6 +366,7 @@ info: {title: t, version: "1"}
 paths:
   /x:
     get:
+      schemes: [http]
       parameters:
         - {name: ids, in: query, type: array, items: {type: string}, collectionFormat: tsv}
         - {name: tags, in: formData, type: array, items: {type: string}, collectionFormat: tsv}
@@ -378,8 +379,9 @@ paths:
     with pytest.warns(UserWarning) as caught:
         doc = extract_file(tmp_path / "s.yaml")
     messages = [str(w.message) for w in caught]
-    assert any("s.yaml:7: Swagger 2.0 collectionFormat tsv in query has no OpenAPI 3" in m for m in messages)
-    assert any("s.yaml:8: Swagger 2.0 collectionFormat tsv in formData has no OpenAPI 3" in m for m in messages)
+    assert any("s.yaml:8: Swagger 2.0 collectionFormat tsv in query has no OpenAPI 3" in m for m in messages)
+    assert any("s.yaml:9: Swagger 2.0 collectionFormat tsv in formData has no OpenAPI 3" in m for m in messages)
+    assert any("Swagger 2.0 schemes ['http'] without a host has no OpenAPI 3 equivalent" in m for m in messages)
     assert any("$ref #/paths/~1x/get/responses/200/schema points into a 2.0 structure" in m for m in messages)
     assert doc.get("api:endpoints/GET ~1x/parameters/query/ids") is not None
 

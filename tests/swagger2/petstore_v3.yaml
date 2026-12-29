@@ -114,6 +114,8 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
     delete:
       operationId: deletePet
+      servers:
+        - url: https://api.example.com/v1
       responses:
         "204": {description: deleted}
   /pets/{id}/photo:

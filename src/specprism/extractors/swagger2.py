@@ -29,7 +29,9 @@ Conversion
 - A response's ``schema`` and ``examples`` go into one content entry per
   ``produces`` media type; its headers get a ``schema`` like parameters.
 - ``host``, ``basePath`` and ``schemes`` become ``servers`` (``https`` when
-  ``schemes`` is not given).
+  ``schemes`` is not given); an operation's own ``schemes`` become its
+  ``servers``.  Without a ``host`` a URL cannot carry a scheme: an
+  operation's ``schemes`` are then warned about and dropped.
 - In schemas: ``type: file`` is ``string`` / ``binary``, ``x-nullable`` is
   ``nullable``, and a ``discriminator`` name is ``propertyName``.
 
@@ -122,11 +124,11 @@ class _Converter:
                                       for p, v in paths.items()})
         return _at(d, out)
 
-    def servers(self) -> list[dict[str, Any]]:
+    def servers(self, schemes: list[str] | None = None) -> list[dict[str, Any]]:
         host, base = self.doc.get("host"), self.doc.get("basePath") or ""
         if not host:
             return [{"url": base}] if base else []
-        return [{"url": f"{scheme}://{host}{base}"} for scheme in self.doc.get("schemes") or ["https"]]
+        return [{"url": f"{scheme}://{host}{base}"} for scheme in schemes or self.doc.get("schemes") or ["https"]]
 
     def security(self, raw: dict[str, Any]) -> dict[str, Any]:
         kind = raw.get("type")
@@ -156,6 +158,11 @@ class _Converter:
     def operation(self, op: dict[str, Any], inherited: list[Any]) -> dict[str, Any]:
         consumes, produces = op.get("consumes") or self.consumes, op.get("produces") or self.produces
         out = {k: v for k, v in op.items() if k not in ("parameters", "responses", "consumes", "produces", "schemes")}
+        if schemes := op.get("schemes"):
+            if self.doc.get("host"):
+                out["servers"] = self.servers(schemes)
+            else:
+                self.warn(op, f"schemes {schemes} without a host has no OpenAPI 3 equivalent: dropped")
         params = [*inherited, *(op.get("parameters") or [])]
         if plain := [self.parameter(p) for p in params if self._in(p) not in ("body", "formData")]:
             out["parameters"] = plain

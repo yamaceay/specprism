@@ -64,6 +64,7 @@ paths:
         "404": {$ref: "#/responses/NotFound"}
     delete:
       operationId: deletePet
+      schemes: [https]
       responses:
         "204": {description: deleted}
   /pets/{id}/photo:

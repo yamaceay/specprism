@@ -131,6 +131,14 @@ api:schemas/*/properties/internal_*
 
 ## 5. The OpenAPI extractor
 
+It reads OpenAPI 3.0 and 3.1, and Swagger 2.0. A 2.0 spec is converted to its
+OpenAPI 3.0 equivalent in memory first, so it gets the same tree, selectors
+and policy: a body parameter becomes `request`, `definitions` become
+`schemas`, and so on. The `api` node keeps `swagger: "2.0"` as an attr, so a
+spec migrated from 2.0 to 3.0 diffs as only what the migration changed.
+Parts with no 3.0 equivalent (`collectionFormat: tsv`, a `$ref` deep into a
+2.0 path) are warned about with their file and line.
+
 ```
 api                                     openapi.api        info.*, openapi, servers, security
   schemas/<Name>                        openapi.schema

@@ -13,7 +13,9 @@ Conversion
   for body parameters), ``responses`` and ``securitySchemes``; ``$ref``s
   to them follow.
 - A body parameter becomes the ``requestBody``, one content entry per
-  ``consumes`` media type (default ``application/json``).  ``formData``
+  ``consumes`` media type (default ``application/json``).  A shared body
+  parameter is a shared request body, inlined where an operation's own
+  ``consumes`` differs from the document's.  ``formData``
   parameters become a form ``requestBody``: an object schema with one
   property per parameter, as ``multipart/form-data`` if a ``consumes``
   type is (or a parameter is a file), else
@@ -158,7 +160,9 @@ class _Converter:
         if plain := [self.parameter(p) for p in params if self._in(p) not in ("body", "formData")]:
             out["parameters"] = plain
         if body := next((p for p in reversed(params) if self._in(p) == "body"), None):   # the operation's wins
-            out["requestBody"] = self._ref(body) or self.body(body, consumes)
+            # the shared request body has the document's media types; other ones need their own
+            shared = consumes == self.consumes and self._ref(body)
+            out["requestBody"] = shared or self.body(self._target(body), consumes)
         elif form := [p for p in params if self._in(p) == "formData"]:
             out["requestBody"] = self.form(form, consumes, op)
         if (responses := op.get("responses")) is not None:

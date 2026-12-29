@@ -332,6 +332,25 @@ def test_swagger_2_extracts_like_its_openapi_3_version() -> None:
     assert len(list(v2.walk())) > 80                     # every part listed in the converter took part
 
 
+def test_swagger_2_shared_body_takes_the_operations_media_types(tmp_path: Path) -> None:
+    (tmp_path / "s.yaml").write_text("""swagger: "2.0"
+info: {title: t, version: "1"}
+parameters:
+  pet: {name: pet, in: body, schema: {type: object}}
+paths:
+  /json: {post: {parameters: [{$ref: "#/parameters/pet"}], responses: {"200": {description: ok}}}}
+  /xml:
+    post:
+      consumes: [application/xml]
+      parameters: [{$ref: "#/parameters/pet"}]
+      responses: {"200": {description: ok}}
+""")
+    doc = extract_file(tmp_path / "s.yaml")
+    assert doc.get("api:endpoints/POST ~1json/request").attrs["ref"] == "api:requestBodies/pet"
+    assert doc.get("api:endpoints/POST ~1xml/request/content/application~1xml/schema") is not None
+    assert doc.get("api:requestBodies/pet/content/application~1json/schema") is not None
+
+
 def test_swagger_2_nodes_point_into_the_2_0_file() -> None:
     doc, lines = extract_file(SWAGGER / "petstore_v2.yaml"), (SWAGGER / "petstore_v2.yaml").read_text().splitlines()
     for sel, needle in [("api:schemas/Pet", "Pet:"), ("api:endpoints/POST ~1pets~1{id}~1photo", "post:"),

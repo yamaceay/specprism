@@ -676,3 +676,13 @@ def test_ref_siblings_are_dropped_only_when_asked_and_ignored_by_the_version() -
         old = {**{k: v for k, v in spec.items() if k != "openapi"}, **version}
         assert _doc(old).get(pet).attrs["readOnly"] is True              # kept by default
         assert _doc(old, drop).get(pet).attrs == {"ref": "api:schemas/Pet"}
+    # also where allOf members are read through their refs to be merged
+    spec["components"]["schemas"]["Owner"] = {"allOf": [{**sibling, "$ref": "#/components/schemas/Pet"},
+                                                        {"type": "object", "properties": {"a": {"type": "string"}}}]}
+    flat = OpenAPIConfig(rules=[{"match": "**", "drop_ref_siblings": True, "flatten_allof": True,
+                                 "expand_refs": True}])
+    old = {**{k: v for k, v in spec.items() if k != "openapi"}, "openapi": "3.0.3"}
+    assert "readOnly" not in _doc(old, flat).get("api:schemas/Owner").attrs
+    assert _doc(old, flat.model_copy(update={"rules": [
+        r.model_copy(update={"drop_ref_siblings": False}) for r in flat.rules]})).get(
+        "api:schemas/Owner").attrs["readOnly"] is True

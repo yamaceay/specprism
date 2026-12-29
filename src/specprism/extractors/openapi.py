@@ -506,7 +506,8 @@ class _Extractor:
                 for method in METHODS:
                     if isinstance(op := item.get(method), dict):
                         name = f"{method.upper()} {path}"
-                        params = {self._param_key(p) or i: p                  # unnamed: kept apart, to warn
+                        drop = self._drops(sel.child(name).child("parameters"))
+                        params = {self._param_key(p, drop) or i: p            # unnamed: kept apart, to warn
                                   for i, p in enumerate([*shared, *(op.get("parameters") or [])])}
                         node = self._operation(name, {**op, "parameters": [*params.values()]},
                                                sel.child(name))
@@ -522,7 +523,7 @@ class _Extractor:
     def _parameters(self, name: str, raw: Any, sel: Selector) -> Node:
         node = Node(kind=GROUP, name=name)
         for p in raw if isinstance(raw, list) else ():
-            if (key := self._param_key(p)) is None:
+            if (key := self._param_key(p, self._drops(sel))) is None:
                 src = self._source(p)
                 where = f"{src.file}:{src.line}" if src else str(sel)
                 warnings.warn(f"{where}: parameter without 'in' or 'name': skipped", stacklevel=2)
@@ -532,9 +533,9 @@ class _Extractor:
             loc.add(self._param(pname, p, sel.child(where).child(pname)))
         return node
 
-    def _param_key(self, raw: Any) -> tuple[str, str] | None:
+    def _param_key(self, raw: Any, drop: bool) -> tuple[str, str] | None:
         """``(in, name)`` of a parameter (header names lower-cased), or None if either is missing."""
-        p = self._peek(raw)
+        p = self._peek(raw, drop)
         where, name = str(p.get("in", "")), str(p.get("name", ""))
         if not where or not name:
             return None
@@ -557,7 +558,7 @@ class _Extractor:
             if canon.const_as_enum and "const" in body and "enum" not in body:
                 body = {("enum" if k == "const" else k): ([v] if k == "const" else v) for k, v in body.items()}
             if canon.flatten_allof:
-                body = self._flatten_allof(body, expand=bool(canon.expand_refs))
+                body = self._flatten_allof(body, expand=bool(canon.expand_refs), drop=self._drops(sel))
             if "$ref" in body and not ref:                       # folded onto a $ref member
                 return self._schema(kind, name, body, sel)
             body = {k: v for k, v in body.items() if not is_default(k, v)}
@@ -594,11 +595,11 @@ class _Extractor:
                 _add(node, group)
             return node
 
-    def _flatten_allof(self, s: dict[str, Any], *, expand: bool) -> dict[str, Any]:
+    def _flatten_allof(self, s: dict[str, Any], *, expand: bool, drop: bool) -> dict[str, Any]:
         parts = s.get("allOf")
         if not isinstance(parts, list):
             return s
-        members = [self._peek(p) if expand else p for p in parts]
+        members = [self._peek(p, drop) if expand else p for p in parts]
         if not all(isinstance(m, dict) and not m.keys() & {"$ref", "not", *VARIANTS} for m in members):
             return s
         merged = {k: v for k, v in s.items() if k != "allOf"}
@@ -667,8 +668,7 @@ class _Extractor:
         pushed, ref = 0, {}
         try:
             while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str):
-                drop = self.cfg.at(sel).drop_ref_siblings and self._siblings_ignored
-                rest = {} if drop else {k: v for k, v in raw.items() if k != "$ref"}
+                rest = {} if self._drops(sel) else {k: v for k, v in raw.items() if k != "$ref"}
                 key = self._key(target, self._here(), raw)
                 expand = self.cfg.at(sel).expand_refs
                 component = self._component(key)
@@ -687,8 +687,12 @@ class _Extractor:
         finally:
             del self._stack[len(self._stack) - pushed:]
 
-    def _peek(self, raw: Any) -> dict[str, Any]:
-        """Follow *raw*'s ``$ref`` chain without emitting anything."""
+    def _drops(self, sel: Selector) -> bool:
+        """True if keys next to a ``$ref`` are dropped at *sel* (``drop_ref_siblings``)."""
+        return bool(self.cfg.at(sel).drop_ref_siblings and self._siblings_ignored)
+
+    def _peek(self, raw: Any, drop: bool = False) -> dict[str, Any]:
+        """Follow *raw*'s ``$ref`` chain without emitting anything (*drop*: without its siblings)."""
         seen: set[str] = set()
         here = self._here()
         while isinstance(raw, dict) and isinstance(target := raw.get("$ref"), str):
@@ -697,7 +701,7 @@ class _Extractor:
                 break
             seen.add(key)
             here = key.partition("#")[0]
-            raw = {**value, **{k: v for k, v in raw.items() if k != "$ref"}}
+            raw = {**value, **({} if drop else {k: v for k, v in raw.items() if k != "$ref"})}
         return raw if isinstance(raw, dict) else {}
 
     def _key(self, ref: str, here: str, at: Any) -> str | None:

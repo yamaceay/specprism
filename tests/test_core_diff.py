@@ -18,7 +18,7 @@ from hypothesis import strategies as st
 
 from specprism.core.compare import STRICT, DiffConfig, DiffRule, RenameSettings
 from specprism.core.diff import Change, diff
-from specprism.core.ir import Document, Node, SourceRef
+from specprism.core.ir import Document, Node, SourceRef, is_derived
 from specprism.core.serialize import dump, dump_obj, load
 
 GOLDEN = Path(__file__).parent / "golden" / "diff"
@@ -179,7 +179,14 @@ def test_serialize_round_trip(doc: Document) -> None:
 @settings(max_examples=100, deadline=None)
 @given(_docs, _docs)
 def test_strict_diff_is_empty_iff_equal(a: Document, b: Document) -> None:
-    assert (diff(a, b, STRICT) == []) == (a.root == b.root)
+    # Derived attrs (@used_in, ...) are not diffed: compare the trees without them.
+    def underived(node: Node) -> Node:
+        return node.model_copy(update={
+            "attrs": {k: v for k, v in node.attrs.items() if not is_derived(k)},
+            "children": {n: underived(c) for n, c in node.children.items()},
+        })
+
+    assert (diff(a, b, STRICT) == []) == (underived(a.root) == underived(b.root))
 
 
 @settings(max_examples=100, deadline=None)

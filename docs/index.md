@@ -45,6 +45,13 @@ directory, 4,137 of 4,138 specs from 701 providers (OpenAPI 3 and Swagger
 2.0) load and diff cleanly, and all 1,480 version pairs check
 ([case study](case-studies/apisguru.md)).
 
+On four FastAPI projects that commit their generated spec, specprism ran
+each project's own export at 40 commits and compared it with the committed
+file: three stayed in sync throughout, and in the fourth it names the
+response field that was missing from the spec for 26 merges, while the
+project's own guard sat in a CI job that was already failing for another
+reason ([case study](case-studies/fastapi-drift.md)).
+
 ## Install
 
 ```bash
@@ -56,7 +63,8 @@ uv tool install specprism    # Python 3.11+
 - [Examples](examples.md): runnable in two minutes.
 - [Tutorial](tutorial.md): every feature, step by step.
 - [CI](ci.md): check every pull request with GitHub Actions.
-- [Case studies](case-studies/index.md): specprism on real API histories.
+- [Case studies](case-studies/index.md): specprism on real API histories
+  and FastAPI projects.
 - [Architecture and extending](architecture.md): how it works inside, and
   how to add a source format or commands.
 - [Decision records](adr/README.md) and [Contributing](contributing.md).

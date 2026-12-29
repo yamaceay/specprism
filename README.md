@@ -72,6 +72,13 @@ directory, 4,137 of 4,138 specs from 701 providers (OpenAPI 3 and Swagger
 2.0) load and diff cleanly, and all 1,480 version pairs check
 ([case study](https://yamaceay.github.io/specprism/case-studies/apisguru/)).
 
+On four FastAPI projects that commit their generated spec, specprism ran
+each project's own export at 40 commits and compared it with the committed
+file: three stayed in sync throughout, and in the fourth it names the
+response field that was missing from the spec for 26 merges, while the
+project's own guard sat in a CI job that was already failing for another
+reason ([case study](https://yamaceay.github.io/specprism/case-studies/fastapi-drift/)).
+
 Six changes that other tools are on record getting wrong (false alarms on
 refactored `allOf`, an enum written as `const`, a missed new required field)
 are kept as tests, so specprism's verdict on each is pinned

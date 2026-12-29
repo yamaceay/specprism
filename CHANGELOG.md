@@ -3,7 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
+## 0.12.0 (2026-12-29)
 
 ### Changed
 
@@ -12,9 +12,10 @@ while the version is 0.x, minor versions may change formats.
   as a component ref does, instead of a copy of it. Copies of copies made
   the tree grow exponentially: a 262 KB Azure spec took 283 s and became
   15.8 million lines, and now takes 0.3 s. A node that refers to a property
-  doesn't take that property's `required`. `expand_refs` still copies. For
-  specs with such refs the tree changes, so a stored baseline shows it once.
-  (ADR 0008, #75)
+  doesn't take that property's `required`, and the ref counts as a use of
+  the whole component it starts in for `@used_in`. `expand_refs` still
+  copies. For specs with such refs the tree changes, so a stored baseline
+  shows it once. (ADR 0008, #75)
 
 ### Added
 
@@ -32,6 +33,12 @@ while the version is 0.x, minor versions may change formats.
   as absent. A Swagger 2.0 `collectionFormat: multi` parameter therefore
   matches an OpenAPI 3 one that writes only `explode: true`, as
   swagger2openapi does.
+
+Upgrading: specs without refs into a schema extract as before. For specs
+with such refs, write stored baselines again (`specprism extract`), or
+expect a one-time `ref` change at each use site. A spec that writes out
+the default `style`/`explode` loses those attrs from its tree; know-how
+that matched them can be removed.
 
 ## 0.11.0 (2026-12-29)
 

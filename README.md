@@ -185,5 +185,9 @@ specprism is young (0.x): the tree, selectors and file formats are settling,
 and may still change between minor versions. Code support is Python only
 for now (see "What it reads today"). Feedback and issues are welcome.
 
-Use it from your AI tool: `specprism mcp` is an MCP server (read-only, local).
+Use it from your AI tool: `specprism mcp` is an MCP server (read-only, local),
+listed in the [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.yamaceay/specprism)
+and in [HOL Guard](https://hol.org/guard/extensions/mcp.specprism).
 See [docs/mcp.md](https://github.com/yamaceay/specprism/blob/main/docs/mcp.md).
+
+<!-- mcp-name: io.github.yamaceay/specprism -->

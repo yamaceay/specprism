@@ -5,7 +5,8 @@
 #
 # Sets the version in pyproject.toml, moves the pinned install commands in the
 # docs (specprism@X.Y.Z, specprism@vX.Y.Z) to VERSION unless it is a
-# pre-release, opens a CHANGELOG.md section for VERSION (from "## Unreleased"
+# pre-release, sets the versions in server.json (MCP Registry; stable versions
+# only, since the registry reads them from PyPI), opens a CHANGELOG.md section for VERSION (from "## Unreleased"
 # if there is one) and refreshes uv.lock. Commit the result as its own release
 # pull request.
 set -euo pipefail
@@ -19,6 +20,9 @@ old=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
 perl -pi -e "s/^version = \"\\Q$old\\E\"\$/version = \"$new\"/" pyproject.toml
 [[ $new =~ [a-z] ]] ||   # the docs stay on the latest stable version
   perl -pi -e "s/specprism\@(v?)\\d+\\.\\d+\\.\\d+(?!\\w|\\.\\d)/specprism\@\${1}$new/g" README.md TUTORIAL.md docs/*.md
+
+[[ $new =~ [a-z] ]] ||   # server.json points at a PyPI release
+  perl -pi -e "s/\"version\": \"\\d+\\.\\d+\\.\\d+\"/\"version\": \"$new\"/g" server.json
 
 today=$(date +%F)
 if grep -q '^## Unreleased' CHANGELOG.md; then

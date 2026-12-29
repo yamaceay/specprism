@@ -3,6 +3,26 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Added
+
+- `server.json` lists the MCP server in the official MCP Registry as
+  `io.github.yamaceay/specprism` (`uvx --with 'mcp>=2.3,<3' specprism mcp`).
+  The README carries the registry's `mcp-name` ownership marker, and the
+  release workflow publishes `server.json` after the PyPI upload (GitHub
+  OIDC, no secret). `scripts/bump.sh` keeps its versions in step.
+- `glama.json` names the maintainer, so the Glama directory listing can be
+  claimed.
+
+### Documentation
+
+- `docs/mcp.md`: running the server without the `mcp` extra, and where it is
+  listed (MCP Registry, HOL Guard).
+
+This release mainly brings the ownership marker to PyPI, which the registry
+reads before it accepts `server.json`.
+
 ## 0.10.1 (2026-12-25)
 
 ### Changed

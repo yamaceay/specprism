@@ -76,3 +76,75 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/release.sh "${GITHUB_REF_NAME#v}"
+
+  # The MCP Registry (registry.modelcontextprotocol.io) lists server.json as
+  # io.github.yamaceay/specprism. It checks that the PyPI version in server.json
+  # exists and that its README carries the mcp-name marker, so it runs after
+  # the upload. GitHub OIDC proves the io.github.yamaceay namespace: no secret.
+  # Workflow from the registry's docs/modelcontextprotocol-io/github-actions.mdx.
+  mcp-registry:
+    needs: [build, pypi]
+    if: needs.build.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write          # registry login (github-oidc)
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.28   # upgrade on purpose, not releases/latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Check server.json against the tag
+        run: |
+          python3 - "${GITHUB_REF_NAME#v}" <<'PY'
+          import json, sys
+          tag, s = sys.argv[1], json.load(open("server.json"))
+          versions = {s["version"], *(p["version"] for p in s["packages"])}
+          if versions != {tag}:
+              sys.exit(f"server.json has versions {sorted(versions)}, the tag is {tag}: run scripts/bump.sh")
+          PY
+
+      - name: Wait for the PyPI version
+        timeout-minutes: 10
+        run: |
+          python3 - "${GITHUB_REF_NAME#v}" <<'PY'
+          import json, sys, time, urllib.error, urllib.request
+          version = sys.argv[1]
+          url = f"https://pypi.org/pypi/specprism/{version}/json"
+          while True:
+              try:
+                  with urllib.request.urlopen(url, timeout=10) as r:
+                      info = json.load(r)["info"]
+                  break
+              except urllib.error.HTTPError as e:
+                  if e.code != 404:
+                      raise
+                  time.sleep(15)
+          if "mcp-name: io.github.yamaceay/specprism" not in info["description"]:
+              sys.exit("the PyPI README has no mcp-name marker")
+          print("PyPI has specprism", info["version"])
+          PY
+
+      - name: Log in to the MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server.json
+        run: ./mcp-publisher publish

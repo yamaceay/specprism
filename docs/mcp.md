@@ -35,6 +35,13 @@ Other clients take a JSON entry like this one:
 {"mcpServers": {"specprism": {"command": "uvx", "args": ["--from", "specprism[mcp]", "specprism", "mcp"]}}}
 ```
 
+Without the extra, uv can add the `mcp` dependency for the run: this is the
+command the [MCP Registry](#listings) entry describes.
+
+```bash
+uvx --with 'mcp>=2.3,<3' specprism mcp
+```
+
 The server talks over stdio. Its project root is the directory it starts in,
 or `--root PATH`. Tool inputs are what the CLI takes: two spec files, or a
 project (`specprism.yaml`, the default) with `base` / `head` revisions.
@@ -109,6 +116,20 @@ An `expect` entry must hold in head. A drift check (an `equivalence` with
 | `explain_changes` | `base`, `head`?, `texts`? | runs `check`, reads the texts, drafts `known_change` / `note` / `equivalence` entries marked `provenance: {source: ai-draft, model, quote}` and `scope: new`, validates them, shows them before saving |
 | `write_rule` | `example`, `description` | drafts a pyrules rule from an example definition, iterates with `test_rules`, runs `lint_rules`, shows it before saving |
 | `review_pr` | `base`, `head`? | runs `check` and summarises breaking and unexplained findings for a reviewer |
+
+## Listings
+
+- **MCP Registry**, as `io.github.yamaceay/specprism`: the official registry
+  that clients and other directories read from. The entry is
+  [`server.json`](https://github.com/yamaceay/specprism/blob/main/server.json);
+  the release workflow publishes it after each PyPI upload
+  ([releasing](releasing.md)).
+- **HOL Guard**, as [`mcp.specprism`](https://hol.org/guard/extensions/mcp.specprism):
+  a reviewed entry for Guard's tool-call policy. Its risk classes are local
+  file and source reads.
+
+A listing is not a security review: the guarantees are the ones under
+[Safety](#safety).
 
 ## Example: explain the unexplained changes in a pull request
 

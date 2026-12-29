@@ -22,6 +22,18 @@ also run by hand.
 2. After it is merged, on an up-to-date main: `scripts/tag.sh`.
 3. Approve the `pypi` environment in the workflow run if it asks.
 
+After the PyPI upload, the `mcp-registry` job publishes `server.json` to the
+[MCP Registry](https://registry.modelcontextprotocol.io) as
+`io.github.yamaceay/specprism`. The registry accepts it only if the PyPI
+version in it exists and its README contains
+`mcp-name: io.github.yamaceay/specprism` (an HTML comment at the end of
+README.md). `scripts/bump.sh` sets the versions in `server.json`; the job
+stops if they differ from the tag. It logs in with GitHub OIDC, so it needs no
+secret. If it fails after PyPI succeeded, fix `server.json` on main and publish
+by hand: `mcp-publisher login github` and `mcp-publisher publish`
+(rerunnable with `--skip-existing`). Check the result with
+`curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.yamaceay/specprism"`.
+
 A version on PyPI cannot be replaced: if something is wrong after the upload,
 fix it and release the next patch version.
 

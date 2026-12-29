@@ -1,0 +1,46 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.yamaceay/specprism",
+  "title": "specprism",
+  "description": "Read-only checks for OpenAPI, JSON Schema and code changes: structural diff, know-how, policy.",
+  "repository": {
+    "url": "https://github.com/yamaceay/specprism",
+    "source": "github"
+  },
+  "websiteUrl": "https://yamaceay.github.io/specprism/",
+  "version": "0.10.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "specprism",
+      "version": "0.10.1",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "mcp>=2.3,<3",
+          "description": "The server needs the mcp extra: uvx --with 'mcp>=2.3,<3' specprism mcp"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Subcommand that starts the stdio MCP server"
+        },
+        {
+          "type": "named",
+          "name": "--root",
+          "description": "Project root; every path a tool reads must resolve inside it. Defaults to the working directory.",
+          "format": "filepath",
+          "isRequired": false
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

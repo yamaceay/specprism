@@ -5,6 +5,13 @@ while the version is 0.x, a minor version may change a format, and each
 such change has an "Upgrading" note saying what to edit; a patch version
 never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
 
+## Unreleased
+
+### Added
+
+- `check` and `diff` accept `REV:PATH` for either spec file, so you can
+  compare a file in git with your working tree or another revision.
+
 ## 0.15.0 (2026-12-30)
 
 ### Added

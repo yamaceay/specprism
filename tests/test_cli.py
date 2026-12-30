@@ -159,6 +159,32 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+def test_spec_at_a_revision(repo: Path) -> None:
+    path = "spec/openapi.yaml"
+    at_head = f"HEAD:{path}"
+    run("check", at_head)
+    run("check", at_head, V1)
+    assert "api:schemas/Payment/properties/status" in run("check", at_head, path, code=1)  # v1 -> v2
+    assert run("diff", at_head, at_head, "--exit-code") == ""
+    assert f"+++ {at_head}\n" in run("diff", path, at_head, "--exit-code", code=1)
+
+
+@pytest.mark.parametrize("spec", ["no-such-rev:spec/openapi.yaml", "HEAD:spec/missing.yaml"])
+def test_missing_spec_at_a_revision_names_both_parts(repo: Path, spec: str) -> None:
+    assert f"error: {spec}:" in fail("check", spec, "spec/openapi.yaml")
+
+
+@pytest.mark.parametrize("spec", ["C:/specs/openapi.yaml", r"C:\specs\openapi.yaml"])
+def test_windows_drive_is_not_a_revision(repo: Path, spec: str) -> None:
+    assert "no such file" in fail("check", spec, "spec/openapi.yaml")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows file names cannot contain a colon")
+def test_existing_spec_with_a_colon_wins(repo: Path) -> None:
+    shutil.copy(V2, repo / "HEAD:openapi.yaml")
+    run("check", "HEAD:openapi.yaml", V2)
+
+
 def test_project_check_against_revisions(repo: Path) -> None:
     run("check", "--base", "HEAD")                                  # working tree vs HEAD
     (repo / "knowhow/payments.knowhow.yaml").unlink()

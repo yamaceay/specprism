@@ -70,6 +70,7 @@ nav:
           - 0012 Mirrored changes: adr/0012-mirrored-changes.md
           - 0013 Plain text in a terminal: adr/0013-plain-text-in-a-terminal.md
           - 0014 Formats freeze at 1.0: adr/0014-formats-freeze-at-1-0.md
+          - 0015 Specs at git revisions: adr/0015-rev-path-specs.md
   - Project:
       - Changelog: changelog.md
       - Contributing: contributing.md

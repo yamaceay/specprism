@@ -53,6 +53,19 @@ Without know-how, `check` exits 1: four breaking changes are unexplained.
 With `examples/payments.knowhow.yaml` every breaking change is explained and it
 exits 0.
 
+For `check` and `diff`, either spec can be a file at a git revision.
+Write `REV:PATH` with the path relative to the current directory. You can
+compare your edits with the last commit or read both specs from git
+without a project file.
+
+```bash
+specprism check HEAD:examples/payments_v1.yaml examples/payments_v1.yaml
+specprism diff HEAD:examples/payments_v1.yaml HEAD:examples/payments_v2.yaml
+```
+
+An existing file with a colon in its name takes precedence. Windows paths
+such as `C:/specs/openapi.yaml` and `C:\specs\openapi.yaml` always refer to files on disk.
+
 ## 3. Projects and git revisions
 
 A repository with one spec at its root, named `openapi.yaml`, `openapi.yml`,

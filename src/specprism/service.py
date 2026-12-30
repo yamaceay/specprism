@@ -4,8 +4,9 @@ service.py  -  specprism's operations as a typed API: what the CLI and the MCP s
 Inputs are the CLI's: spec files (an implicit project with one OpenAPI source
 in namespace ``api``), or a project file (default ``./specprism.yaml``) plus
 revisions.  A revision is a git revision, a directory or a stored baseline
-(the output of ``extract``); ``None`` is the working tree.  Relative paths
-are relative to the current directory.
+(the output of ``extract``); ``None`` is the working tree.  In a comparison,
+either spec can name a file at a git revision with ``REV:PATH``.  Relative
+paths are relative to the current directory.
 
 ``export`` (``--export``) is a shell command that writes generated sources,
 such as a FastAPI app's OpenAPI document.  It runs in the project directory
@@ -131,7 +132,7 @@ def detected() -> Project:
     return Project(sources=[Source(namespace="api", extractor="openapi", path=found[0])], knowhow=knowhow)
 
 
-def implicit(spec: Path) -> Project:
+def implicit(spec: Path | str) -> Project:
     """The project behind a bare spec file: one OpenAPI source in namespace ``api``."""
     return Project(sources=[Source(namespace="api", extractor="openapi", path=str(spec))])
 
@@ -175,6 +176,17 @@ class Pair:
     project: Project                     # whose settings apply
 
 
+def _read_spec(spec: Path, tuning: Tuning) -> tuple[Document, str, Project]:
+    """A spec argument, its report label and its implicit project. Literal files take precedence."""
+    name = spec.as_posix()
+    rev, _, path = name.partition(":")
+    if rev and path and not re.match(r"[A-Za-z]:[\\/]", name) and not spec.is_file():
+        project = tuning.apply(implicit(path))
+        return build(project, GitFiles(project.root, rev)), name, project
+    project = tuning.apply(implicit(spec))
+    return load(project, None), str(spec), project
+
+
 def pair(specs: list[Path] | None, base: str | None, head: str | None, config: Path | None,
          tuning: Tuning = Tuning(), *, single: bool = False, export: str | None = None) -> Pair:
     """A and B, their labels, and the project whose settings apply.
@@ -185,9 +197,10 @@ def pair(specs: list[Path] | None, base: str | None, head: str | None, config: P
         if len(specs) not in ((1, 2) if single else (2,)) or base or head or export:
             raise ValueError(f"pass {'one or ' * single}two spec files, or --base/--head (and --export) "
                              "with a project")
-        projects = [tuning.apply(implicit(s)) for s in specs]
-        docs = [load(p, None) for p in projects]
-        return Pair(docs[0], docs[-1], (str(specs[0]), str(specs[-1])), projects[-1])
+        sides = [_read_spec(s, tuning) for s in specs]
+        a, label_a, _ = sides[0]
+        b, label_b, settings = sides[-1]
+        return Pair(a, b, (label_a, label_b), settings)
     found = project(config, required=True)
     assert found is not None
     if base is None and not single:

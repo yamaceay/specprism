@@ -289,6 +289,11 @@ command that prints how to install its extra. The operations are in
 | `errors` | decorator: expected failures print `error: ...` and exit 2 |
 | `show_hits(title, hits, limit)` | print pyrules matches |
 
+When `evaluate` receives `specs`, `service.pair` builds one implicit OpenAPI
+project per argument. A local file uses the working tree. For `REV:PATH`,
+the extractor gets `PATH` and reads the spec and its relative references
+through `GitFiles` at `REV` ([ADR 0015](adr/0015-rev-path-specs.md)).
+
 ```python
 import typer
 

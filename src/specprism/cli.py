@@ -68,9 +68,9 @@ def _main(_: Annotated[bool, typer.Option("--version", callback=_version, is_eag
 F = TypeVar("F", bound=Callable[..., Any])
 
 Specs = Annotated[list[Path] | None,
-                  typer.Argument(help="Two spec files (instead of a project)", show_default=False)]
+                  typer.Argument(help="Two spec files (PATH or REV:PATH)", show_default=False)]
 CheckSpecs = Annotated[list[Path] | None,
-                      typer.Argument(help="One or two spec files (instead of a project)", show_default=False)]
+                      typer.Argument(help="One or two spec files (PATH or REV:PATH)", show_default=False)]
 Spec = Annotated[Path | None, typer.Argument(help="Spec file (instead of a project)", show_default=False)]
 Config = Annotated[Path | None, typer.Option("--config", "-c", help=f"Project file (default: ./{FILENAME})")]
 Base = Annotated[str | None, typer.Option("--base", help="Git revision, directory or baseline file for A")]

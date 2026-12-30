@@ -439,6 +439,22 @@ the code produces. Both are ordinary project and know-how files, so edit
 them like any other. The CI setup is in
 [docs/ci.md](docs/ci.md#github-actions).
 
+**Any framework with an export command.** Spring, ASP.NET Core, NestJS,
+Django, Litestar, Go's swag, Rust's utoipa and TypeSpec all write their
+OpenAPI (or Swagger 2.0) document with a command. Give `init` that command
+and the file it writes:
+
+```bash
+specprism init --export "./gradlew generateOpenApiDocs" --output build/openapi.json --spec openapi.yaml
+specprism check --export "./gradlew generateOpenApiDocs"
+```
+
+This writes the same project and drift checks as `--fastapi` (their ids
+start with `export-`), but no script: the command is your own. It appears
+only in a comment in `specprism.yaml`, which never names a command, so
+`check` needs `--export` each time. The command for each framework is in
+[Any framework](docs/frameworks.md).
+
 The rest of this section builds such checks by hand, for other frameworks
 and for models that are read on their own.
 

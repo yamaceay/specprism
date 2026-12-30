@@ -25,6 +25,11 @@ the same command in the Action's `export:` input ([CI](ci.md)).
 Keep the export's output out of git (`build/` in `.gitignore`), unless it is
 the committed spec itself.
 
+The drf-spectacular, Django Ninja, Litestar, NestJS and TypeSpec commands
+below were run end to end and read by specprism; the flask-smorest,
+springdoc, ASP.NET Core, swag and utoipa ones follow those projects' own
+documentation.
+
 ## Python
 
 | framework | export command | writes |

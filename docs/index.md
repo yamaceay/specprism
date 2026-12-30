@@ -62,6 +62,8 @@ uv tool install specprism    # Python 3.11+
 
 - [Examples](examples.md): runnable in two minutes.
 - [Tutorial](tutorial.md): every feature, step by step.
+- [Any framework](frameworks.md): check the spec your code produces, in
+  Python, Java, C#, TypeScript, Go or Rust.
 - [CI](ci.md): check every pull request with GitHub Actions.
 - [Case studies](case-studies/index.md): specprism on real API histories
   and FastAPI projects.

@@ -704,14 +704,25 @@ The `pyrules` built-ins are described in section 6.
 
 `--format`: `text` (unified YAML diff, the default for `diff`, followed by
 drift findings and violated expectations), `changes`
-(YAML), `json`, `md` (the default for `check`, made for PR comments), and
-`sarif` for code scanning. `md` puts repeated findings on one line with a
+(YAML), `json`, `md` (made for PR comments), `plain` (the same for a
+terminal), and `sarif` for code scanning. Without `--format`, `check`
+writes `plain` to a terminal and `md` to a file or a pipe (ADR 0013). In
+both, a finding's marker says what it does to the check: ❌ (`✗`)
+unexplained and failing, ⚠️ (`!`) or ℹ️ (`·`) unexplained at a severity
+that does not fail, ✅ (`✓`) explained, 🔇 (`-`) suppressed. `md` puts repeated findings on one line with a
 count and three examples (the same edit, such as `maximum: null → 100` on 97
 parameters, or a node of the same name removed in many places); `changes`,
 `json` and `sarif` keep one record per change. In SARIF each change is located at its node in B
 (YAML sources record line numbers; `extract --with-source` shows them), and
 explained or suppressed changes carry a suppression with the know-how reason.
 Suppressed changes are hidden unless `--show-suppressed`.
+
+A copy under `mirrors: a` (section 8) carries `same_as` in `changes` and
+`json`, and in SARIF under `properties`: `{selector: ...}` names the
+finding it repeats, and `drift: <entry id>` is added when that is a drift
+finding. The selector is enough to find it, because a copy has the same
+`op`, `attr`, `old` and `new` as its original by definition. The original
+is one of the records, unless it is suppressed and hidden.
 
 | code | meaning                                                                 |
 |------|-------------------------------------------------------------------------|

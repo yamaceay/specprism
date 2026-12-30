@@ -294,6 +294,18 @@ def test_the_change_that_adds_the_setup_is_checked_for_drift_only(repo: Path) ->
     assert "❌" in run("check", "--base", "HEAD", "--export", EXPORT, code=1)   # merged: v1 -> v2 compared
 
 
+def test_check_writes_plain_text_to_a_terminal_and_markdown_elsewhere(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = ["check", str(EX / "catalog_v1.yaml"), str(EX / "catalog_v2.yaml")]
+    assert run(*args, code=1).startswith("❌ **specprism:")                 # not a terminal: md
+    monkeypatch.setattr("specprism.cli._terminal", lambda: True)
+    plain = runner.invoke(app, args)
+    assert plain.exit_code == 1 and plain.stdout.startswith("✗ specprism:") and "**" not in plain.stdout
+    run(*args, "-o", str(tmp_path / "r.md"), code=1)                         # a file: md
+    assert (tmp_path / "r.md").read_text().startswith("❌ **specprism:")
+    assert run(*args, "-f", "md", code=1).startswith("❌ **")                # asked for: as asked
+
+
 def test_export_runs_in_the_callers_environment(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # uvx runs specprism in a throwaway environment and puts it first on PATH; the export must not
     # get its python.

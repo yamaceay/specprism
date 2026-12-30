@@ -17,10 +17,16 @@ Formats
              suppressed changes carry a SARIF suppression with the reason.
 ``md``       Markdown for a PR comment: summary, then findings grouped by
              namespace and severity (info collapsed), with know-how reasons and
-             notes inline.  Repeated findings share one line with a count
+             notes inline.  A finding's marker says what it does to the check:
+             ❌ unexplained and failing, ⚠️ / ℹ️ unexplained at a severity
+             that does not fail, ✅ explained, 🔇 suppressed.  Repeated findings share one line with a count
              and a few examples, when there are more than the examples: the
              same edit (attr, old and new value) or, for other ops, a node of
              the same name, with the same status and know-how.
+
+``plain``    the same as ``md`` for a terminal: no Markdown, aligned counts, and
+             single-width markers (``✗`` ``!`` ``·`` ``✓`` ``-``).  ``check``
+             writes it when stdout is a terminal and no format or file is given.
 
 Drift findings are labelled ``drift`` (SARIF rule ``drift``); an added or
 removed one is a node without a counterpart on the other side.
@@ -48,6 +54,7 @@ import difflib
 import json
 from bisect import bisect_left
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -58,9 +65,8 @@ from .selector import Selector, parse
 from .serialize import dump_obj, to_dict
 from .typemap import VARIANTS, TypeMap
 
-Format = Literal["text", "changes", "json", "md", "sarif"]
+Format = Literal["text", "changes", "json", "md", "plain", "sarif"]
 
-ICONS = {"unexplained": "❌", "explained": "✅", "suppressed": "🔇"}
 EXAMPLES = 3            # md: selectors shown for a group of repeated findings
 LARGE = 100_000         # text: lines on a side past which the line diff is anchored
 
@@ -84,6 +90,8 @@ def render(fmt: Format, verdict: Verdict, a: Document, b: Document, *,
                               indent=2, ensure_ascii=False, default=str) + "\n"
         case "md":
             return markdown(verdict, shown, a, b)
+        case "plain":
+            return markdown(verdict, shown, a, b, style=PLAIN)
         case "sarif":
             return json.dumps(sarif(verdict, b, shown, a), indent=2, ensure_ascii=False) + "\n"
     raise ValueError(f"unknown format {fmt!r}")
@@ -201,7 +209,32 @@ def _once(findings: list[Finding], fail_on: list[Severity]) -> list[Line]:
 def _value(v: Any) -> str:
     text = json.dumps(v, ensure_ascii=False, default=str) if not isinstance(v, str) else v
     text = " ".join(text.split())
-    return f"`{text[:77] + '…' if len(text) > 80 else text}`"
+    return text[:77] + "…" if len(text) > 80 else text
+
+
+@dataclass(frozen=True)
+class Style:
+    """How ``md`` and ``plain`` spell the same report."""
+    md: bool
+    icons: tuple[str, str, str, str, str]       # failing, warning, info (unexplained), explained, suppressed
+    item: str                                   # a finding's line starts with this
+    more: str                                   # and its further lines with this
+
+    def code(self, text: str) -> str:
+        return f"`{text}`" if self.md else text
+
+    def bold(self, text: str) -> str:
+        return f"**{text}**" if self.md else text
+
+    def icon(self, f: Finding, fail_on: list[Severity]) -> str:
+        failing, warning, info, explained, suppressed = self.icons
+        if f.status != "unexplained":
+            return explained if f.status == "explained" else suppressed
+        return failing if f.severity in fail_on else warning if f.severity == "warning" else info
+
+
+MD = Style(True, ("❌", "⚠️", "ℹ️", "✅", "🔇"), "- ", "  ")
+PLAIN = Style(False, ("✗", "!", "·", "✓", "-"), "    ", "        ")
 
 
 def _drift_text(f: Finding) -> str:
@@ -241,28 +274,28 @@ def _labels(f: Finding, copies: list[Finding]) -> str:
 
 def _also(f: Finding, copies: list[Finding]) -> list[str]:
     """The other namespaces the copies on *f*'s line are in."""
-    return list(dict.fromkeys(f"`{c.namespace}`" for c in copies if c.namespace != f.namespace))
+    return list(dict.fromkeys(c.namespace for c in copies if c.namespace != f.namespace))
 
 
-def _line(f: Finding, where: str | None = None, a: Document | None = None,
-          b: Document | None = None, copies: list[Finding] | None = None) -> str:
-    c, copies = f.change, copies or []
-    text = f"- {ICONS[f.status]} **{_labels(f, copies)}** {where or f'`{c.selector}`'}"
+def _line(f: Finding, fail_on: list[Severity], where: str | None = None, a: Document | None = None,
+          b: Document | None = None, copies: list[Finding] | None = None, style: Style = MD) -> str:
+    c, copies, s = f.change, copies or [], style
+    text = f"{s.item}{s.icon(f, fail_on)} {s.bold(_labels(f, copies))} {where or s.code(c.selector)}"
     if c.op == "modified":
-        text += f" · {c.attr}: {_value(c.old)} → {_value(c.new)}{_types(c, a, b)}"
+        text += f" · {c.attr}: {s.code(_value(c.old))} → {s.code(_value(c.new))}{_types(c, a, b)}"
     elif c.drift and not copies:
         text += " · no counterpart"
     elif c.op in ("added", "removed"):
         text += _types(c, a, b).replace(" (", " · (", 1)
     elif c.op in ("moved", "renamed"):
-        text += f" (from {_value(c.old)})"
+        text += f" (from {s.code(_value(c.old))})"
     for label, items in (("", f.reasons), ("Note: ", f.notes)):
-        text += "".join(f"\n  > {label}{' '.join(r.split())}" for r in items)
-    tags = [*([f"also in {', '.join(also)}"] if (also := _also(f, copies)) else []),
+        text += "".join(f"\n{s.more}> {label}{' '.join(r.split())}" for r in items)
+    tags = [*([f"also in {', '.join(map(s.code, also))}"] if (also := _also(f, copies)) else []),
             *([f"drift check: {c.drift}"] if c.drift else []),
             *([f"know-how: {', '.join(f.knowhow)}"] if f.knowhow else [])]
     if tags:
-        text += f"\n  <sub>{'; '.join(tags)}</sub>"
+        text += f"\n{s.more}<sub>{'; '.join(tags)}</sub>" if s.md else f"\n{s.more}({'; '.join(tags)})"
     return text
 
 
@@ -288,8 +321,8 @@ def _common_tail(selectors: list[str]) -> str:
     return "…/" + str(type(first)(first.namespace, first.segments[-n:])).partition(":")[2]
 
 
-def _lines(lines: list[Line], a: Document | None = None,
-           b: Document | None = None) -> list[str]:
+def _lines(lines: list[Line], fail_on: list[Severity], a: Document | None = None,
+           b: Document | None = None, style: Style = MD) -> list[str]:
     """One line per finding, but one per group of more than ``EXAMPLES`` repeated findings."""
     groups: dict[tuple[Any, ...], list[Line]] = {}
     for line in lines:
@@ -297,43 +330,54 @@ def _lines(lines: list[Line], a: Document | None = None,
     out: list[str] = []
     for group in groups.values():
         if len(group) <= EXAMPLES:
-            out += [_line(f, None, a, b, copies) for f, copies in group]
+            out += [_line(f, fail_on, None, a, b, copies, style) for f, copies in group]
             continue
         tail = _common_tail([f.change.selector for f, _ in group])
         first, copies = group[0]
-        where = f"×{len(group)}" + (f" `{tail}`" if tail else "")
-        head, _, notes = _line(first, where, a, b, copies).partition("\n")
-        examples = "".join(f"\n  - `{f.change.selector}`" for f, _ in group[:EXAMPLES])
-        out.append(f"{head}{examples}\n  - … and {len(group) - EXAMPLES} more" + (f"\n{notes}" if notes else ""))
+        where = f"×{len(group)}" + (f" {style.code(tail)}" if tail else "")
+        head, _, notes = _line(first, fail_on, where, a, b, copies, style).partition("\n")
+        examples = "".join(f"\n{style.more}- {style.code(f.change.selector)}" for f, _ in group[:EXAMPLES])
+        out.append(f"{head}{examples}\n{style.more}- … and {len(group) - EXAMPLES} more"
+                   + (f"\n{notes}" if notes else ""))
     return out
 
 
 def markdown(verdict: Verdict, shown: list[Finding], a: Document | None = None,
-             b: Document | None = None) -> str:
-    every = [f for f, _ in _once(verdict.findings, verdict.fail_on)]       # counted by line
-    failing = [f for f in every if f.status == "unexplained" and f.severity in verdict.fail_on]
-    head = ("✅ **specprism: no unexplained blocking changes**" if verdict.ok else
-            f"❌ **specprism: {len(failing)} unexplained {'/'.join(verdict.fail_on)} "
-            f"change{'s' * (len(failing) != 1)}**"
+             b: Document | None = None, *, style: Style = MD) -> str:
+    """The ``md`` report, or with ``style=PLAIN`` the ``plain`` one."""
+    s, fail_on = style, verdict.fail_on
+    every = [f for f, _ in _once(verdict.findings, fail_on)]       # counted by line
+    failing = [f for f in every if f.status == "unexplained" and f.severity in fail_on]
+    head = (f"{s.icons[3]} {s.bold('specprism: no unexplained blocking changes')}" if verdict.ok else
+            f"{s.icons[0]} " + s.bold(f"specprism: {len(failing)} unexplained {'/'.join(fail_on)} "
+                                      f"change{'s' * (len(failing) != 1)}")
             + (f", {len(verdict.violations)} expectation(s) violated" if verdict.violations else ""))
     counts = summary(verdict, every)
-    lines = _once(shown, verdict.fail_on)
-    out = [head, "", "| severity | unexplained | explained | suppressed |", "|---|---:|---:|---:|"]
-    out += [f"| {s} | {c['unexplained']} | {c['explained']} | {c['suppressed']} |"
-            for s, c in counts.items()]
+    lines = _once(shown, fail_on)
+    statuses = ("unexplained", "explained", "suppressed")
+    if s.md:
+        out = [head, "", "| severity | unexplained | explained | suppressed |", "|---|---:|---:|---:|"]
+        out += [f"| {sev} | {' | '.join(str(c[k]) for k in statuses)} |" for sev, c in counts.items()]
+    else:
+        out = [head, "", f"{'':10}" + "".join(f"{k:>13}" for k in statuses)]
+        out += [f"  {sev:8}" + "".join(f"{c[k]:>13}" for k in statuses) for sev, c in counts.items()]
     if verdict.violations:
-        out += ["", "**Expectations violated**", *(f"- ❌ {v}" for v in verdict.violations)]
+        out += ["", s.bold("Expectations violated"), *(f"{s.item}{s.icons[0]} {v}" for v in verdict.violations)]
     for ns in sorted({f.namespace for f, _ in lines}):
-        out += ["", f"### `{ns}`"]
+        out += ["", f"### `{ns}`" if s.md else ns]
         for sev in SEVERITIES:
             group = [line for line in lines if line[0].namespace == ns and line[0].severity == sev]
-            if group and sev == "info":
-                out += ["", f"<details><summary><b>info</b> ({len(group)})</summary>", "",
-                        *_lines(group, a, b), "", "</details>"]
-            elif group:
-                out += ["", f"**{sev}**", "", *_lines(group, a, b)]
+            if not group:
+                continue
+            body = _lines(group, fail_on, a, b, s)
+            if not s.md:
+                out += [f"  {sev}" + (f" ({len(group)})" if sev == "info" else ""), *body]
+            elif sev == "info":
+                out += ["", f"<details><summary><b>info</b> ({len(group)})</summary>", "", *body, "", "</details>"]
+            else:
+                out += ["", f"**{sev}**", "", *body]
     if not shown:
-        out += ["", "_No changes._"]
+        out += ["", "_No changes._" if s.md else "No changes."]
     return "\n".join(out) + "\n"
 
 
@@ -382,7 +426,7 @@ def _message(f: Finding, a: Document | None = None, b: Document | None = None) -
     c = f.change
     text = f"{_label(c)} {c.selector}"
     if c.op == "modified":
-        text += f": {c.attr} {_value(c.old)} → {_value(c.new)}".replace("`", "") + _types(c, a, b)
+        text += f": {c.attr} {_value(c.old)} → {_value(c.new)}" + _types(c, a, b)
     elif c.drift:
         text += ": no counterpart"
     elif c.op in ("added", "removed"):

@@ -81,7 +81,8 @@ git clone https://github.com/yamaceay/specprism && cd specprism
 bench/apisguru.sh                # or: bench/apisguru.sh <workdir> <parallel jobs>
 ```
 
-The script clones the directory (about 800 MB), runs both checks on every
+The script clones the directory (about 800 MB) at the snapshot's commit,
+`f04b8d0` (2026-04-20), so later runs read the same specs; it runs both checks on every
 spec, prints the success rates per format, the slowest specs and the
 failures grouped by message, and writes every run to `results.json`. It
 isn't part of CI: see

@@ -7,10 +7,7 @@ while the version is 0.x, minor versions may change formats.
 
 ### Added
 
-- `--format plain`, and `check` writes it by default when stdout is a
-  terminal (without `--output`): the `md` report without Markdown, with
-  aligned counts. Files, pipes and the Action still get `md` (ADR 0013).
-
+- `--format plain`: the `md` report without Markdown, with aligned counts.
 - `mirrors: a` on an `equivalence` drift check: impl's changes that exactly
   repeat a linked api change take its verdict and are shown once. So one
   `known_change` on the committed spec explains an intended breaking change
@@ -24,9 +21,13 @@ while the version is 0.x, minor versions may change formats.
 
 ### Changed
 
-- In `md`, an unexplained finding at a severity that does not fail the
-  check is marked ⚠️ (warning) or ℹ️ (info) instead of ❌, so ❌ means
-  "fails the check".
+- `check` in a terminal (stdout is a terminal, no `--output`) now prints
+  `plain` by default; use `-f md` for the old output. Files, pipes and the
+  Action, which passes `--format md`, still get `md` (ADR 0013).
+- The `md` report marks an unexplained warning ⚠️ and unexplained info ℹ️
+  instead of ❌, so only findings that fail the check get ❌. Anyone
+  grepping reports for ❌ now finds only failing ones; the summary table
+  and `json` are unchanged.
 
 ### Upgrading
 

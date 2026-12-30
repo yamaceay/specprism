@@ -113,6 +113,15 @@ More in [examples/README.md](https://github.com/yamaceay/specprism/blob/main/exa
 
 ## Use it in your repository
 
+If the repository has one spec at its root (`openapi.yaml`, `openapi.json`,
+`swagger.yaml`, ...), no configuration is needed:
+
+```bash
+specprism check --base origin/main  # your working tree vs main; know-how from knowhow/, if there is one
+```
+
+For anything else, write a project file:
+
 ```bash
 specprism init                      # writes a starter specprism.yaml: list your sources
 specprism extract                   # look at the tree it builds
@@ -127,6 +136,18 @@ specprism init --fastapi app.main:app --spec openapi.yaml
 specprism check --export "python scripts/export_openapi.py"                   # spec vs code
 specprism check --base origin/main --export "python scripts/export_openapi.py" # and vs main
 ```
+
+Any other framework that writes its spec with a command (Spring, ASP.NET
+Core, NestJS, Django, Litestar, Go's swag, Rust's utoipa, TypeSpec) works
+the same way, with no reader for its language:
+
+```bash
+specprism init --export "./gradlew generateOpenApiDocs" --output build/openapi.json --spec openapi.yaml
+specprism check --export "./gradlew generateOpenApiDocs"
+```
+
+The export command for each framework is in
+[Any framework](https://github.com/yamaceay/specprism/blob/main/docs/frameworks.md).
 
 `specprism.yaml` says what to read:
 
@@ -169,7 +190,7 @@ Inputs, outputs and code scanning are in [docs/ci.md](https://github.com/yamacea
 
 | command | does |
 |---------|------|
-| `specprism init` | write a starter `specprism.yaml`; `--fastapi app.main:app` sets up a FastAPI app |
+| `specprism init` | write a starter `specprism.yaml`; `--fastapi app.main:app` sets up a FastAPI app, `--export CMD --output FILE` any other framework |
 | `specprism extract` | print the tree; `-o baseline.yaml` stores it as a baseline |
 | `specprism show SELECTOR` | print one node |
 | `specprism diff --base REV` | what changed (`-f text\|changes\|json\|md\|sarif`) |

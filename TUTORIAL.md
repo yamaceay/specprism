@@ -55,6 +55,13 @@ exits 0.
 
 ## 3. Projects and git revisions
 
+A repository with one spec at its root, named `openapi.yaml`, `openapi.yml`,
+`openapi.json`, `swagger.yaml`, `swagger.yml` or `swagger.json`, needs no
+setup: with no project file, specprism reads that spec as `api` and
+`knowhow/`, if it exists, as know-how, and says so in a warning
+([ADR 0010](docs/adr/0010-a-root-spec-is-a-project.md)). With two such
+files, or for anything else, write a project file.
+
 A `specprism.yaml` at the repository root lists the sources. `specprism init`
 writes a starter file to edit:
 
@@ -438,6 +445,22 @@ Without `--spec`, there is no committed spec: the export is `api`, and
 the code produces. Both are ordinary project and know-how files, so edit
 them like any other. The CI setup is in
 [docs/ci.md](docs/ci.md#github-actions).
+
+**Any framework with an export command.** Spring, ASP.NET Core, NestJS,
+Django, Litestar, Go's swag, Rust's utoipa and TypeSpec all write their
+OpenAPI (or Swagger 2.0) document with a command. Give `init` that command
+and the file it writes:
+
+```bash
+specprism init --export "./gradlew generateOpenApiDocs" --output build/openapi.json --spec openapi.yaml
+specprism check --export "./gradlew generateOpenApiDocs"
+```
+
+This writes the same project and drift checks as `--fastapi` (their ids
+start with `export-`), but no script: the command is your own. It appears
+only in a comment in `specprism.yaml`, which never names a command, so
+`check` needs `--export` each time. The command for each framework is in
+[Any framework](docs/frameworks.md).
 
 The rest of this section builds such checks by hand, for other frameworks
 and for models that are read on their own.

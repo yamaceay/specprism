@@ -1,6 +1,6 @@
 # 0015. Spec arguments can name files at git revisions
 
-**Status:** proposed
+**Status:** accepted
 
 ## Context
 

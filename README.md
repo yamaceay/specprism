@@ -4,7 +4,7 @@
 
 **Know what changed in your API and code, why, and whether it may ship.**
 
-specprism reads your API specs (OpenAPI) and your code (Python) into one
+specprism reads your API specs (OpenAPI, Swagger 2.0) and your code into one
 tree, compares two versions of it, lets your team record *why* things
 changed, and fails CI only on breaking changes nobody has explained. It also
 checks that the spec and the code agree with each other.
@@ -43,13 +43,13 @@ and `knowhow lint` flags an explanation that matches no real change.
 | source | how |
 |---|---|
 | OpenAPI 3.0 / 3.1, Swagger 2.0 | every path, operation, parameter, schema and `$ref`; Swagger 2.0 is read as its OpenAPI 3.0 equivalent |
+| code in any framework | through the OpenAPI document the framework exports: FastAPI, Django, Litestar, Spring, ASP.NET Core, NestJS, Go's swag, Rust's utoipa ([Any framework](https://github.com/yamaceay/specprism/blob/main/docs/frameworks.md)) |
 | Python | statically (never imported), driven by rules; built-in presets for Pydantic, dataclasses and Typer |
 | JSON Schema | a schema or a bundle with `$defs`, such as the export of Pydantic, msgspec or marshmallow models |
 | a tree file | written by your own script, in any language (the format `specprism extract` writes) |
 
-Other code languages (through tree-sitter), protobuf and SQL schemas are
-planned, not yet available. To compare code with its spec, the cheapest
-reader is usually the framework's own export; for code that no export or rule
+Code in other languages is read through its framework's export, which knows
+the code better than any parser of it would. For code that no export or rule
 describes, write the tree yourself or ship a plugin: see
 [Writing a reader](https://github.com/yamaceay/specprism/blob/main/docs/architecture.md#writing-a-reader).
 
@@ -84,16 +84,35 @@ refactored `allOf`, an enum written as `const`, a missed new required field)
 are kept as tests, so specprism's verdict on each is pinned
 ([hard cases](https://yamaceay.github.io/specprism/case-studies/hard-cases/)).
 
-## Install
+## Quick start
 
-Python 3.11 or newer.
+In a repository with one spec at its root (`openapi.yaml`, `openapi.json`,
+`swagger.yaml`, ...), there is nothing to set up:
+
+```bash
+uvx specprism check --base origin/main   # your branch vs main: exit 1 on an unexplained breaking change
+```
+
+When the code produces the spec, one command sets up both checks: breaking
+changes in the spec the code produces, and drift from the committed spec:
+
+```bash
+uvx specprism init --fastapi app.main:app --spec openapi.yaml       # FastAPI
+uvx specprism check --export "python scripts/export_openapi.py"
+
+uvx specprism init --export "./gradlew generateOpenApiDocs" \
+    --output build/openapi.json --spec openapi.yaml                 # any other framework
+uvx specprism check --export "./gradlew generateOpenApiDocs"
+```
+
+`uvx` comes with [uv](https://docs.astral.sh/uv/). To keep specprism
+installed (Python 3.11 or newer):
 
 ```bash
 uv tool install specprism    # or: pipx install specprism
-specprism --help
 ```
 
-## Try it in two minutes
+## Try the examples
 
 ```bash
 git clone https://github.com/yamaceay/specprism && cd specprism && uv sync
@@ -113,14 +132,8 @@ More in [examples/README.md](https://github.com/yamaceay/specprism/blob/main/exa
 
 ## Use it in your repository
 
-If the repository has one spec at its root (`openapi.yaml`, `openapi.json`,
-`swagger.yaml`, ...), no configuration is needed:
-
-```bash
-specprism check --base origin/main  # your working tree vs main; know-how from knowhow/, if there is one
-```
-
-For anything else, write a project file:
+A spec at the root needs no configuration (see [Quick start](#quick-start));
+know-how goes in `knowhow/`. For anything else, write a project file:
 
 ```bash
 specprism init                      # writes a starter specprism.yaml: list your sources

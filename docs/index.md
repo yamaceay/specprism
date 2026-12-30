@@ -2,7 +2,7 @@
 
 **Know what changed in your API and code, why, and whether it may ship.**
 
-specprism reads your API specs (OpenAPI) and your code (Python) into one
+specprism reads your API specs (OpenAPI, Swagger 2.0) and your code into one
 tree, compares two versions of it, lets your team record *why* things
 changed, and fails CI only on breaking changes nobody has explained. It also
 checks that the spec and the code agree with each other.
@@ -16,13 +16,13 @@ openapi.yaml, src/**/*.py ─▶ one tree ─▶ changes ─▶ explained by kno
 | source | how |
 |---|---|
 | OpenAPI 3.0 / 3.1, Swagger 2.0 | every path, operation, parameter, schema and `$ref`; Swagger 2.0 is read as its OpenAPI 3.0 equivalent |
+| code in any framework | through the OpenAPI document the framework exports: FastAPI, Django, Litestar, Spring, ASP.NET Core, NestJS, Go's swag, Rust's utoipa ([Any framework](frameworks.md)) |
 | Python | statically (never imported), driven by rules; built-in presets for Pydantic, dataclasses and Typer |
 | JSON Schema | a schema or a bundle with `$defs`, such as the export of Pydantic, msgspec or marshmallow models |
 | a tree file | written by your own script, in any language (the format `specprism extract` writes) |
 
-Other code languages (through tree-sitter), protobuf and SQL schemas are
-planned, not yet available. To compare code with its spec, the cheapest
-reader is usually the framework's own export; for code that no export or rule
+Code in other languages is read through its framework's export, which knows
+the code better than any parser of it would. For code that no export or rule
 describes, write the tree yourself or ship a plugin: see
 [Writing a reader](architecture.md#writing-a-reader).
 

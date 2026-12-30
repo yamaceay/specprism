@@ -64,6 +64,9 @@ left in WORKDIR, for the comparison in the case studies.
 `bench/apisguru.sh` loads every spec in the APIs.guru directory (about
 4,100, OpenAPI 3 and Swagger 2.0) and checks consecutive versions of each API: run it when you
 change how specs are read.
+`bench/swagger2openapi.sh` checks 500 Swagger 2.0 specs against their
+conversion by swagger2openapi (run in Docker): run it when you change how
+Swagger 2.0 is read.
 `bench/fastapi_drift.sh` runs four FastAPI projects' own export scripts at
 40 commits each, in Docker containers because the code is theirs, and checks
 each export against the spec committed with it: run it when you change

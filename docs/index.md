@@ -44,6 +44,11 @@ slips ([case study](case-studies/github.md)). Across the APIs.guru
 directory, 4,137 of 4,138 specs from 701 providers (OpenAPI 3 and Swagger
 2.0) load and diff cleanly, and all 1,480 version pairs check
 ([case study](case-studies/apisguru.md)).
+Read against swagger2openapi's conversion, 487 of 500 Swagger 2.0 specs
+agree with no breaking finding when keys next to a `$ref` are ignored, as
+the version says; the other 13 differ for known reasons, such as the media
+type assumed when a spec names none
+([case study](case-studies/swagger2openapi.md)).
 
 On four FastAPI projects that commit their generated spec, specprism ran
 each project's own export at 40 commits and compared it with the committed

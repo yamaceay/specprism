@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: yamaceay/specprism@v0.13.0
+      - uses: yamaceay/specprism@v0.14.0
 ```
 
 That compares the PR with its base branch (fetched if the checkout is
@@ -46,7 +46,7 @@ Outputs: `exit-code` (0, 1 or 2) and `report` (path of the Markdown report),
 for later steps:
 
 ```yaml
-      - uses: yamaceay/specprism@v0.13.0
+      - uses: yamaceay/specprism@v0.14.0
         id: specprism
         with:
           args: --knowhow knowhow/
@@ -64,12 +64,12 @@ install the app first, so the export can import it:
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - run: pip install -e .
-      - uses: yamaceay/specprism@v0.13.0
+      - uses: yamaceay/specprism@v0.14.0
         with:
           export: python scripts/export_openapi.py
 ```
 
-The same steps by hand, without the action, are `uvx specprism@0.13.0 check
+The same steps by hand, without the action, are `uvx specprism@0.14.0 check
 --base "origin/${{ github.base_ref }}" --format md -o specprism.md` after a
 checkout with `fetch-depth: 0`.
 
@@ -95,7 +95,7 @@ well as) a comment, add:
       - name: SARIF
         if: always()
         run: |
-          uvx specprism@0.13.0 check \
+          uvx specprism@0.14.0 check \
             --base "origin/${{ github.base_ref }}" --format sarif -o specprism.sarif || true
 
       - uses: github/codeql-action/upload-sarif@v4

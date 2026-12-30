@@ -3,14 +3,7 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
-## Unreleased
-
-### Fixed
-
-- A missing file says `no such file: PATH`, and a directory given for a file
-  says `is a directory, not a file: PATH`, instead of Python's
-  `[Errno 2] No such file or directory: '/absolute/path'`. The path is
-  relative to the working directory when it is inside it.
+## 0.14.0 (2026-12-30)
 
 ### Added
 
@@ -26,6 +19,17 @@ while the version is 0.x, minor versions may change formats.
   drift checks as `--fastapi`. The command is not stored in
   `specprism.yaml`; `check --export CMD` runs it. The new page
   [Any framework](docs/frameworks.md) has the export command for each.
+
+### Fixed
+
+- A missing file says `no such file: PATH`, and a directory given for a file
+  says `is a directory, not a file: PATH`, instead of Python's
+  `[Errno 2] No such file or directory: '/absolute/path'`. The path is
+  relative to the working directory when it is inside it.
+
+Upgrading: nothing changes for projects with a `specprism.yaml`. Without
+one, a command that needs a project now reads a single `openapi.*` or
+`swagger.*` file at the root instead of stopping with an error (ADR 0010).
 
 ## 0.13.0 (2026-12-29)
 

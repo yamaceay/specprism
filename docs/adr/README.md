@@ -16,3 +16,4 @@ is not edited once accepted: a later record supersedes it.
 | [0007](0007-readers.md) | Readers: standard exports first, rules second, your own third | accepted |
 | [0008](0008-refs-into-a-schema.md) | A ref into a schema points at its node | accepted |
 | [0009](0009-export-commands.md) | Generated sources come from a command that is passed explicitly | accepted |
+| [0010](0010-a-root-spec-is-a-project.md) | One spec at the root is a project | accepted |

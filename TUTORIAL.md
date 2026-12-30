@@ -55,6 +55,13 @@ exits 0.
 
 ## 3. Projects and git revisions
 
+A repository with one spec at its root, named `openapi.yaml`, `openapi.yml`,
+`openapi.json`, `swagger.yaml`, `swagger.yml` or `swagger.json`, needs no
+setup: with no project file, specprism reads that spec as `api` and
+`knowhow/`, if it exists, as know-how, and says so in a warning
+([ADR 0010](docs/adr/0010-a-root-spec-is-a-project.md)). With two such
+files, or for anything else, write a project file.
+
 A `specprism.yaml` at the repository root lists the sources. `specprism init`
 writes a starter file to edit:
 

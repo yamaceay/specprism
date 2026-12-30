@@ -260,5 +260,6 @@ and in [HOL Guard](https://hol.org/guard/extensions/mcp.specprism).
 See [docs/mcp.md](https://github.com/yamaceay/specprism/blob/main/docs/mcp.md).
 
 [![specprism MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/yamaceay/specprism/badges/card.svg)](https://glama.ai/mcp/servers/yamaceay/specprism)
+[![Reviewed by HOL Guard](https://img.shields.io/badge/HOL_Guard%20|%20specprism-2E5AAC?logo=shield&logoColor=white)](https://hol.org/guard/extensions/mcp.specprism)
 
 <!-- mcp-name: io.github.yamaceay/specprism -->

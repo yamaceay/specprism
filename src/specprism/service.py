@@ -11,7 +11,10 @@ are relative to the current directory.
 such as a FastAPI app's OpenAPI document.  It runs in the project directory
 of the working tree and, for a git revision, of a temporary checkout of it,
 which is then read as a directory.  It runs only when a caller passes it:
-never from a project file, and never from the MCP server.
+never from a project file, and never from the MCP server.  It runs in the
+caller's environment: a tool runner such as ``uvx`` puts specprism's own
+isolated environment first on ``PATH``, so that entry is dropped, and
+``python`` in the command is the project's.
 
 The functions return values and raise one of :data:`ERRORS` for bad input,
 with a message meant for people (:func:`message`).  They never print or exit;
@@ -21,7 +24,10 @@ warnings go through :mod:`warnings`.  ``check`` is :func:`evaluate` with
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
+import sysconfig
 import warnings
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
@@ -202,13 +208,24 @@ def _exported(root: Path, command: str | None, *revs: str | None) -> Iterator[li
             if rev is not None and classify(root, rev) != "revision":
                 raise ValueError(f"--export needs the working tree or a git revision, not {rev!r}")
             where = root if rev is None else stack.enter_context(checkout(root, rev))
-            run = subprocess.run(command, shell=True, cwd=where, capture_output=True, encoding="utf-8")
+            run = subprocess.run(command, shell=True, cwd=where, capture_output=True, encoding="utf-8",
+                                 env=export_env(dict(os.environ), sysconfig.get_path("scripts"), sys.prefix))
             if run.returncode:
                 tail = "\n".join((run.stderr or run.stdout).strip().splitlines()[-5:])
                 raise ValueError(f"--export at {rev or 'the working tree'}: {command!r} exited with "
                                  f"{run.returncode}" + (f":\n{tail}" if tail else ""))
             out.append(None if rev is None else str(where))
         yield out
+
+
+def export_env(environ: dict[str, str], scripts: str, prefix: str) -> dict[str, str]:
+    """*environ* for an export command, without *scripts* (specprism's own environment) on PATH,
+    unless that environment is the one the caller activated (``VIRTUAL_ENV``)."""
+    if Path(environ.get("VIRTUAL_ENV") or os.devnull).resolve() == Path(prefix).resolve():
+        return environ
+    own = Path(scripts).resolve()
+    path = [p for p in environ.get("PATH", "").split(os.pathsep) if not p or Path(p).resolve() != own]
+    return environ | {"PATH": os.pathsep.join(path)}
 
 
 def _knowhow_paths(paths: list[Path] | None, project: Project | None) -> list[Path]:

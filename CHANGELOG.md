@@ -3,6 +3,17 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- `--export` under `uvx`, and so the GitHub Action's `export` input, ran the
+  command with specprism's own isolated environment first on `PATH`, so
+  `python scripts/export_openapi.py` could not import the app ("No module
+  named 'fastapi'"). The command now runs in the caller's environment, as
+  ADR 0009 says: specprism's own scripts directory is left off `PATH`, unless
+  it is the environment the caller activated.
+
 ## 0.14.0 (2026-12-30)
 
 ### Added

@@ -5,6 +5,7 @@ test_cli.py  -  Commands and exit codes, on spec files and on a git project.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
+from specprism import service
 from specprism.cli import app
 from specprism.core.config import Project
 from specprism.core.gitio import classify
@@ -260,6 +262,27 @@ def test_export_runs_in_the_working_tree_and_a_checkout_of_the_base(repo: Path) 
     assert "op: modified" in run("diff", "--base", "HEAD", "--export", EXPORT, "-f", "changes")
     worktrees = subprocess.run(["git", "worktree", "list"], capture_output=True, text=True, check=True)
     assert len(worktrees.stdout.splitlines()) == 1                    # the checkout is gone
+
+
+def test_export_runs_in_the_callers_environment(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # uvx puts specprism's own isolated environment first on PATH; the export must not get its python.
+    own = repo.parent / "isolated-bin"
+    own.mkdir()
+    (own / "whereami").write_text("#!/bin/sh\necho isolated\n")
+    (own / "whereami").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{own}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
+    monkeypatch.setattr(service.sysconfig, "get_path", lambda name: str(own))
+    assert "exited with 9" in fail("check", "--export", "command -v whereami || exit 9")
+
+
+def test_export_env_keeps_an_activated_environment(tmp_path: Path) -> None:
+    env, scripts = tmp_path / "env", tmp_path / "env" / "bin"
+    scripts.mkdir(parents=True)
+    environ = {"PATH": os.pathsep.join([str(scripts), "/usr/bin"])}
+    assert service.export_env(environ, str(scripts), str(env))["PATH"] == "/usr/bin"       # uvx: dropped
+    activated = environ | {"VIRTUAL_ENV": str(env)}
+    assert service.export_env(activated, str(scripts), str(env)) == activated                # uv run: kept
 
 
 def test_export_errors_say_where(repo: Path) -> None:

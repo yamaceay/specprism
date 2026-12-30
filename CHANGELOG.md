@@ -3,6 +3,15 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- A missing file says `no such file: PATH`, and a directory given for a file
+  says `is a directory, not a file: PATH`, instead of Python's
+  `[Errno 2] No such file or directory: '/absolute/path'`. The path is
+  relative to the working directory when it is inside it.
+
 ## 0.13.0 (2026-12-29)
 
 ### Added

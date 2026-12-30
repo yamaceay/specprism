@@ -48,12 +48,20 @@ from .extractors.pyrules.model import lint as rules_lint_warnings
 ERRORS = (ValueError, OSError, SyntaxError, yaml.YAMLError)
 
 
+def _shown(name: str) -> str:
+    """*name* relative to the working directory when it is inside it: paths are resolved before opening."""
+    try:
+        return Path(name).resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return str(name)
+
+
 def message(e: Exception) -> str:
     """The error text without pydantic's documentation links, or Python's errno prefix."""
     if isinstance(e, FileNotFoundError) and e.filename:
-        return f"no such file: {e.filename}"
+        return f"no such file: {_shown(e.filename)}"
     if isinstance(e, IsADirectoryError) and e.filename:
-        return f"is a directory, not a file: {e.filename}"
+        return f"is a directory, not a file: {_shown(e.filename)}"
     return "\n".join(line for line in str(e).splitlines()
                      if not line.strip().startswith("For further information"))
 

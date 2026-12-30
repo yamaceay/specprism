@@ -302,8 +302,9 @@ def test_init_options_are_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
 def test_a_missing_file_says_so_plainly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    error = fail("check", "old.yaml", "new.yaml")
-    assert error.startswith("error: no such file: ") and error.endswith("old.yaml\n") and "Errno" not in error
+    assert fail("check", "old.yaml", "new.yaml") == "error: no such file: old.yaml\n"   # relative, not resolved
+    (tmp_path / "specs").mkdir()
+    assert fail("extract", "--config", "specs") == "error: is a directory, not a file: specs\n"
 
 
 def test_version() -> None:

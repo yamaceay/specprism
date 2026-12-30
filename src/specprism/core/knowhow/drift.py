@@ -38,6 +38,11 @@ Steps, for each entry:
 Findings are :class:`~..diff.Change` records with ``drift`` set to the entry
 id, located at the ``b`` side (``modified``: ``old`` is the value under ``a``,
 ``new`` the value under ``b``).
+
+:func:`links` gives the pairs of steps 1 and 2 (linked nodes, mapped groups
+and paired members), ``b`` side to ``a`` side, for entries with
+``mirrors: a``: the policy uses them to find changes under ``b`` that
+exactly repeat a change under ``a`` (see policy.py).
 """
 
 from __future__ import annotations
@@ -59,6 +64,17 @@ def drift(knowhow: Knowhow, doc: Document, options: DiffOptions = DEFAULT) -> li
             for c in _Check(e, doc, options).run()]
 
 
+def links(knowhow: Knowhow, doc: Document) -> dict[Selector, Selector]:
+    """``b`` side -> ``a`` side, for the linked nodes, mapped groups and paired members of every
+    ``mirrors: a`` entry in *doc* (an earlier entry wins)."""
+    out: dict[Selector, Selector] = {}
+    for e in knowhow.entries:
+        if isinstance(e, Equivalence) and e.mirrors == "a":
+            for sel_b, sel_a in _Check(e, doc, DEFAULT).links():
+                out.setdefault(sel_b, sel_a)
+    return out
+
+
 class _Check:
     """One drift-checking entry applied to one document."""
 
@@ -75,6 +91,19 @@ class _Check:
                 yield self._one_sided("removed", *found_a[key])
             elif key in found_b and "b" in self.e.required:
                 yield self._one_sided("added", *found_b[key])
+
+    def links(self) -> Iterator[tuple[Selector, Selector]]:
+        """(``b`` side, ``a`` side) for each linked pair, and each mapped group and paired member."""
+        found_a, found_b = link(self.e.a).find(self.doc), link(self.e.b).find(self.doc)
+        for key in sorted(found_a.keys() & found_b.keys()):
+            sel_a, sel_b = found_a[key][0], found_b[key][0]
+            yield sel_b, sel_a
+            for path_b, path_a in self.e.map.items():
+                group_a, group_b = below(sel_a, path_a), below(sel_b, path_b)
+                yield group_b, group_a
+                members_a, members_b = self._members(group_a), self._members(group_b)
+                for name in sorted(members_a.keys() & members_b.keys()):
+                    yield group_b.child(members_b[name]), group_a.child(members_a[name])
 
     def _pair(self, sel_a: Selector, node_a: Node, sel_b: Selector, node_b: Node) -> Iterator[Change]:
         """Step 2: compare a linked pair, or pair the members of its mapped groups."""

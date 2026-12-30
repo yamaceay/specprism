@@ -99,6 +99,7 @@ entries:
     a: "api:endpoints/{{op}}"
     b: "impl:endpoints/{{op}}"
     require: [a, b]                 # an endpoint, parameter or status code on one side only
+    mirrors: a                      # impl's changes that repeat api's take their verdict
     map:
       parameters/path: parameters/path
       parameters/query: parameters/query
@@ -111,6 +112,7 @@ entries:
     a: "api:schemas/{{model}}"
     b: "impl:schemas/{{model}}"
     require: [a, b]                 # a schema or property on one side only
+    mirrors: a
     map: {{properties: properties}}
     compare: [type, format, required, enum, default, minimum, maximum, exclusiveMinimum,
               exclusiveMaximum, minLength, maxLength, pattern, minItems, maxItems]

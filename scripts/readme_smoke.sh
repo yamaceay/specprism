@@ -8,11 +8,12 @@
 # FastAPI app in its own activated venv, its exported spec committed as
 # openapi.yaml on origin/main, and one planted change (a query parameter made
 # required).  Each line must exit 0 or 1 (2 is an error, such as an export that
-# cannot import the app).  The FastAPI check runs twice, as the README says:
-# before the files `init` writes are on origin/main it must warn and report the
-# planted change as drift only; after they are pushed (the merge), it must
-# also report it as a breaking change.  Lines that need another framework's build (Gradle) are skipped,
-# and said so.  Needs uv and the network (uvx installs the wheel's
+# cannot import the app).  Then the FastAPI check follows the change through:
+#   1. the pull request that adds the setup: a warning, and the change as drift;
+#   2. after the setup is merged: the change as breaking and as drift, on one line;
+#   3. the spec updated and the change explained by one known_change on api:
+#      exit 0, with the code's copy shown on the same line ("also in `impl`").
+# Lines that need another framework's build (Gradle) are skipped, and said so.  Needs uv and the network (uvx installs the wheel's
 # dependencies, the venv installs FastAPI).  CI runs it on every pull request.
 set -euo pipefail
 
@@ -78,9 +79,18 @@ else
   git add specprism.yaml scripts knowhow && git commit -q -m "the specprism setup" && git push -q origin HEAD:main
   git fetch -q origin && echo "(the files init wrote are merged to main)"
   step "$fastapi"
-  expect 'modified\*\* `impl:endpoints/GET ~1pets/parameters/query/limit`'          # breaking, vs main
-  expect 'drift\*\* `impl:endpoints/GET ~1pets/parameters/query/limit`'
+  expect 'modified · drift\*\* `impl:endpoints/GET ~1pets/parameters/query/limit`'   # breaking, vs main
   grep -q "checking drift only" <<< "$out" && { echo "  still checking drift only after the merge"; failed=1; }
+
+  python -c 'import json; from app.main import app; print(json.dumps(app.openapi(), indent=1))' > openapi.yaml
+  printf '%s\n' 'version: 3' 'entries:' '  - id: limit-required' '    kind: known_change' \
+    '    match: "api:endpoints/GET ~1pets/parameters/query/limit/**"' \
+    '    reason: limit is required from now on.' > knowhow/limit.knowhow.yaml
+  echo "(the spec is updated, and the change explained once)"
+  step "$fastapi"
+  (( code == 0 )) || { echo "  expected exit 0"; failed=1; }
+  expect 'no unexplained blocking changes'
+  expect 'also in `impl`'
 fi
 (( failed == 0 )) && echo "README quick start: ok"
 exit $failed

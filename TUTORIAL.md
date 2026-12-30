@@ -386,7 +386,7 @@ entries:
 | `known_change` | `match`, `ops`, `versions`, `reason` | marks matching changes *explained*                    |
 | `suppress`     | `match`, `reason`            | marks matching changes *suppressed* (out of the gate)         |
 | `equivalence`  | `a`, `b`, `reason`           | explains `removed` under `a`, `added` under `b`, renames a→b  |
-| `equivalence` with `map` / `compare` | `a`, `b`, `map`, `pair_by`, `compare`, `type_map`, `require` | drift check within one revision (below) |
+| `equivalence` with `map` / `compare` | `a`, `b`, `map`, `pair_by`, `compare`, `type_map`, `require`, `mirrors` | drift check within one revision (below) |
 | `expect`       | `selector`, `exists`         | fails the check unless the node exists (or not) in B          |
 
 For each change: any `suppress` wins, then any `known_change` / `equivalence`,
@@ -438,7 +438,9 @@ specprism check --export "python scripts/export_openapi.py"
   `impl`.
 - `knowhow/drift.knowhow.yaml` says the two must agree. It reports an
   endpoint, parameter, status code, schema or property on one side only,
-  and a type, `required` flag or constraint that differs.
+  and a type, `required` flag or constraint that differs. Its
+  `mirrors: a` makes a change that repeats in the export show once, and
+  one `known_change` on `api` explains both.
 
 Without `--spec`, there is no committed spec: the export is `api`, and
 `check --base origin/main --export ...` reports breaking changes in the spec
@@ -573,6 +575,19 @@ through the schema it points to.
 A drift check does not explain changes between revisions. To accept a
 finding, use know-how as for any change (`suppress` or `known_change` on the
 `b` selector), or change its severity in the policy.
+
+**`mirrors: a`.** `b`'s changes that exactly repeat a linked `a` change take
+its verdict and are shown once. When both sides are read the same way (a
+committed spec and the code's export of it), the same change turns up under
+`api` and under `impl`, against `--base`; with `mirrors: a`, a
+`known_change` on the `api` selector explains both, and the report shows
+one line, `also in impl`. A change and a drift finding at the same node
+(the code changed, the spec not yet) show as one `modified · drift` line.
+"Exactly" means the same op, attr, old and new value at the linked node; a
+change only in the code, such as a parameter's `type` that the drift check
+does not compare, is still reported on its own. `json` and SARIF keep one
+record per finding, with `same_as` on the copy. `knowhow lint` suggests
+the option where it applies (ADR 0012).
 
 `type` goes through the **type map**. Each side is spelled `type` or
 `type/format`, or by the name its `ref` points to, or as the union of its

@@ -5,6 +5,25 @@ while the version is 0.x, minor versions may change formats.
 
 ## Unreleased
 
+### Added
+
+- `mirrors: a` on an `equivalence` drift check: impl's changes that exactly
+  repeat a linked api change take its verdict and are shown once. So one
+  `known_change` on the committed spec explains an intended breaking change
+  in a FastAPI or `--export` setup, which before also needed one for the
+  code's copy. `init --fastapi` and `init --export` write it, and
+  `knowhow lint` suggests it (ADR 0012).
+- `same_as` on findings in the `changes`, `json` and `sarif` formats, for a
+  copy: the finding it repeats. An added field: every finding is still one
+  record, and no existing field changed. `md` shows a copy on the line of
+  the finding it repeats, and counts lines.
+
+### Upgrading
+
+- A setup made with `init --fastapi` or `init --export` before this
+  release: add `mirrors: a` to both entries in
+  `knowhow/drift.knowhow.yaml` (or rerun `init` with `--force`).
+
 ### Fixed
 
 - The pull request that adds specprism with `init --fastapi` or

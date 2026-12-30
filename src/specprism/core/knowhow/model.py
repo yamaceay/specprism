@@ -97,6 +97,7 @@ class Equivalence(_Entry):
     compare: list[str] = []
     type_map: Annotated[TypeMap, BeforeValidator(_type_map, json_schema_input_type=str | TypeMap)] = TypeMap()
     require: list[Literal["a", "b"]] | None = None
+    mirrors: Literal["a"] | None = None     # b's changes that exactly repeat a linked change in a
     reason: str = ""
 
     @property
@@ -115,8 +116,8 @@ class Equivalence(_Entry):
     @model_validator(mode="after")
     def _check(self) -> Equivalence:
         if not self.checked:
-            if self.pair_by or self.require is not None:
-                raise ValueError(f"{self.id}: pair_by and require need map or compare")
+            if self.pair_by or self.require is not None or self.mirrors:
+                raise ValueError(f"{self.id}: pair_by, require and mirrors need map or compare")
             return self
         if "*" in self.a + self.b:
             raise ValueError(f"{self.id}: map and compare take no '*' in a and b (use {{name}})")

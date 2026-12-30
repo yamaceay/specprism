@@ -67,6 +67,7 @@ nav:
           - 0009 Export commands: adr/0009-export-commands.md
           - 0010 A root spec is a project: adr/0010-a-root-spec-is-a-project.md
           - 0011 The PR that adds the setup: adr/0011-the-pr-that-adds-the-setup.md
+          - 0012 Mirrored changes: adr/0012-mirrored-changes.md
   - Project:
       - Changelog: changelog.md
       - Contributing: contributing.md

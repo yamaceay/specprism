@@ -25,6 +25,14 @@ Formats
 Drift findings are labelled ``drift`` (SARIF rule ``drift``); an added or
 removed one is a node without a counterpart on the other side.
 
+A copy (a finding with ``same_as``, see policy.py) is a record of its own in
+``changes``, ``json`` and ``sarif``, which name what it repeats.  ``md``
+shows it on the line of the finding it repeats, when that is shown: ``also
+in `impl``` for a copy from another namespace, ``modified · drift`` for one
+of a drift finding.  The line takes the status and severity of its worst
+finding (failing first), and ``md`` counts lines, so a line fails when one
+of its findings does, as the exit code does.
+
 When ``type`` or ``ref`` appears or disappears (a field becomes a union or a
 ref, or stops being one), ``md`` and ``sarif`` add the effective type of both
 sides, spelled as drift spells it (:mod:`.typemap`):
@@ -45,7 +53,7 @@ from typing import Any, Literal
 
 from .diff import Change
 from .ir import Document, SourceRef
-from .policy import SEVERITIES, Finding, Verdict
+from .policy import SEVERITIES, Finding, Severity, Verdict
 from .selector import Selector, parse
 from .serialize import dump_obj, to_dict
 from .typemap import VARIANTS, TypeMap
@@ -151,15 +159,42 @@ def unified(a: list[str], b: list[str], labels: tuple[str, str], context: int = 
 def finding_obj(f: Finding) -> dict[str, Any]:
     out = f.change.model_dump(exclude_none=True, exclude={"source_a", "source_b"})
     out |= {"status": f.status, "severity": f.severity}
-    return out | {k: v for k, v in (("knowhow", f.knowhow), ("reasons", f.reasons),
-                                    ("notes", f.notes)) if v}
+    out |= {k: v for k, v in (("knowhow", f.knowhow), ("reasons", f.reasons), ("notes", f.notes)) if v}
+    return out | ({"same_as": f.same_as.model_dump(exclude_none=True)} if f.same_as else {})
 
 
-def summary(verdict: Verdict) -> dict[str, dict[str, int]]:
-    """``{severity: {status: count}}`` over all findings."""
+def summary(verdict: Verdict, findings: list[Finding] | None = None) -> dict[str, dict[str, int]]:
+    """``{severity: {status: count}}`` over *findings* (default: all of the verdict's)."""
     out = {s: {"unexplained": 0, "explained": 0, "suppressed": 0} for s in SEVERITIES}
-    for f in verdict.findings:
+    for f in verdict.findings if findings is None else findings:
         out[f.severity][f.status] += 1
+    return out
+
+
+Line = tuple[Finding, list[Finding]]       # md: what a line shows, and the copies on it
+
+
+def _once(findings: list[Finding], fail_on: list[Severity]) -> list[Line]:
+    """One line per finding, with each copy on the line of the finding it repeats if that is here.
+
+    A line shows the status and severity of its worst finding: failing first, then by severity."""
+    def edit(c: Change, selector: str, drift: str | None) -> tuple[Any, ...]:
+        return selector, drift, c.op, c.attr, *(json.dumps(v, sort_keys=True, default=str) for v in (c.old, c.new))
+
+    originals = {edit(f.change, f.change.selector, f.change.drift): f for f in findings if not f.same_as}
+    copies: dict[int, list[Finding]] = {}
+    for f in findings:
+        if f.same_as and (o := originals.get(edit(f.change, f.same_as.selector, f.same_as.drift))):
+            copies.setdefault(id(o), []).append(f)
+    placed = {id(c) for group in copies.values() for c in group}
+    out: list[Line] = []
+    for f in findings:
+        if id(f) in placed:
+            continue
+        group = copies.get(id(f), [])
+        worst = min([f, *group], key=lambda m: (not (m.status == "unexplained" and m.severity in fail_on),
+                                               SEVERITIES.index(m.severity), m.status != "unexplained"))
+        out.append((f.model_copy(update={"status": worst.status, "severity": worst.severity}), group))
     return out
 
 
@@ -199,13 +234,23 @@ def _types(c: Change, a: Document | None, b: Document | None) -> str:
     return f" (type: {old or '?'} → {new or '?'})"
 
 
+def _labels(f: Finding, copies: list[Finding]) -> str:
+    """``modified``, or ``modified · drift`` for a drift finding shown with the change it repeats."""
+    return " · ".join(dict.fromkeys(_label(m.change) for m in sorted([f, *copies], key=lambda m: bool(m.change.drift))))
+
+
+def _also(f: Finding, copies: list[Finding]) -> list[str]:
+    """The other namespaces the copies on *f*'s line are in."""
+    return list(dict.fromkeys(f"`{c.namespace}`" for c in copies if c.namespace != f.namespace))
+
+
 def _line(f: Finding, where: str | None = None, a: Document | None = None,
-          b: Document | None = None) -> str:
-    c = f.change
-    text = f"- {ICONS[f.status]} **{_label(c)}** {where or f'`{c.selector}`'}"
+          b: Document | None = None, copies: list[Finding] | None = None) -> str:
+    c, copies = f.change, copies or []
+    text = f"- {ICONS[f.status]} **{_labels(f, copies)}** {where or f'`{c.selector}`'}"
     if c.op == "modified":
         text += f" · {c.attr}: {_value(c.old)} → {_value(c.new)}{_types(c, a, b)}"
-    elif c.drift:
+    elif c.drift and not copies:
         text += " · no counterpart"
     elif c.op in ("added", "removed"):
         text += _types(c, a, b).replace(" (", " · (", 1)
@@ -213,19 +258,22 @@ def _line(f: Finding, where: str | None = None, a: Document | None = None,
         text += f" (from {_value(c.old)})"
     for label, items in (("", f.reasons), ("Note: ", f.notes)):
         text += "".join(f"\n  > {label}{' '.join(r.split())}" for r in items)
-    tags = [*([f"drift check: {c.drift}"] if c.drift else []),
+    tags = [*([f"also in {', '.join(also)}"] if (also := _also(f, copies)) else []),
+            *([f"drift check: {c.drift}"] if c.drift else []),
             *([f"know-how: {', '.join(f.knowhow)}"] if f.knowhow else [])]
     if tags:
         text += f"\n  <sub>{'; '.join(tags)}</sub>"
     return text
 
 
-def _key(f: Finding) -> tuple[Any, ...]:
+def _key(line: Line) -> tuple[Any, ...]:
     """What repeated findings share: the same edit (attr and values) for ``modified``, else the
-    same node name (``removed`` ``igic`` in each country)."""
+    same node name (``removed`` ``igic`` in each country), with copies of the same kind."""
+    f, copies = line
     c = f.change
     what = (c.attr, _value(c.old), _value(c.new)) if c.op == "modified" else parse(c.selector).segments[-1:]
-    return (f.status, c.op, c.drift, tuple(f.knowhow), tuple(f.reasons), tuple(f.notes), *what)
+    return (f.status, c.op, c.drift, tuple(f.knowhow), tuple(f.reasons), tuple(f.notes),
+            _labels(f, copies), tuple(_also(f, copies)), *what)
 
 
 def _common_tail(selectors: list[str]) -> str:
@@ -240,41 +288,45 @@ def _common_tail(selectors: list[str]) -> str:
     return "…/" + str(type(first)(first.namespace, first.segments[-n:])).partition(":")[2]
 
 
-def _lines(findings: list[Finding], a: Document | None = None,
+def _lines(lines: list[Line], a: Document | None = None,
            b: Document | None = None) -> list[str]:
     """One line per finding, but one per group of more than ``EXAMPLES`` repeated findings."""
-    groups: dict[tuple[Any, ...], list[Finding]] = {}
-    for f in findings:
-        groups.setdefault(_key(f), []).append(f)
+    groups: dict[tuple[Any, ...], list[Line]] = {}
+    for line in lines:
+        groups.setdefault(_key(line), []).append(line)
     out: list[str] = []
     for group in groups.values():
         if len(group) <= EXAMPLES:
-            out += [_line(f, None, a, b) for f in group]
+            out += [_line(f, None, a, b, copies) for f, copies in group]
             continue
-        tail = _common_tail([f.change.selector for f in group])
-        head, _, notes = _line(group[0], f"×{len(group)}" + (f" `{tail}`" if tail else ""), a, b).partition("\n")
-        examples = "".join(f"\n  - `{f.change.selector}`" for f in group[:EXAMPLES])
+        tail = _common_tail([f.change.selector for f, _ in group])
+        first, copies = group[0]
+        where = f"×{len(group)}" + (f" `{tail}`" if tail else "")
+        head, _, notes = _line(first, where, a, b, copies).partition("\n")
+        examples = "".join(f"\n  - `{f.change.selector}`" for f, _ in group[:EXAMPLES])
         out.append(f"{head}{examples}\n  - … and {len(group) - EXAMPLES} more" + (f"\n{notes}" if notes else ""))
     return out
 
 
 def markdown(verdict: Verdict, shown: list[Finding], a: Document | None = None,
              b: Document | None = None) -> str:
-    failing = verdict.failing
+    every = [f for f, _ in _once(verdict.findings, verdict.fail_on)]       # counted by line
+    failing = [f for f in every if f.status == "unexplained" and f.severity in verdict.fail_on]
     head = ("✅ **specprism: no unexplained blocking changes**" if verdict.ok else
             f"❌ **specprism: {len(failing)} unexplained {'/'.join(verdict.fail_on)} "
             f"change{'s' * (len(failing) != 1)}**"
             + (f", {len(verdict.violations)} expectation(s) violated" if verdict.violations else ""))
-    counts = summary(verdict)
+    counts = summary(verdict, every)
+    lines = _once(shown, verdict.fail_on)
     out = [head, "", "| severity | unexplained | explained | suppressed |", "|---|---:|---:|---:|"]
     out += [f"| {s} | {c['unexplained']} | {c['explained']} | {c['suppressed']} |"
             for s, c in counts.items()]
     if verdict.violations:
         out += ["", "**Expectations violated**", *(f"- ❌ {v}" for v in verdict.violations)]
-    for ns in sorted({f.namespace for f in shown}):
+    for ns in sorted({f.namespace for f, _ in lines}):
         out += ["", f"### `{ns}`"]
         for sev in SEVERITIES:
-            group = [f for f in shown if f.namespace == ns and f.severity == sev]
+            group = [line for line in lines if line[0].namespace == ns and line[0].severity == sev]
             if group and sev == "info":
                 out += ["", f"<details><summary><b>info</b> ({len(group)})</summary>", "",
                         *_lines(group, a, b), "", "</details>"]
@@ -347,7 +399,8 @@ def sarif(verdict: Verdict, b: Document, shown: list[Finding], a: Document | Non
             "ruleId": _label(f.change), "level": LEVELS[f.severity],
             "message": {"text": _message(f, a, b)},
             "locations": [_location(b, f.change.selector)],
-            "properties": {"severity": f.severity, "status": f.status, "knowhow": f.knowhow},
+            "properties": {"severity": f.severity, "status": f.status, "knowhow": f.knowhow,
+                           **({"same_as": f.same_as.model_dump(exclude_none=True)} if f.same_as else {})},
         }
         if f.status != "unexplained":
             result["suppressions"] = [{"kind": "external", "status": "accepted",

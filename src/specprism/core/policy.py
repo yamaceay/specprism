@@ -49,10 +49,20 @@ are namespace-independent and can always be loaded.
 Verdict: a change fails the check when its know-how status is
 ``unexplained`` and its severity is in ``fail_on``; a violated ``expect``
 entry always fails it.
+
+Copies: under an ``equivalence`` with ``mirrors: a``, a change on the ``b``
+side gets ``same_as`` when it exactly repeats another finding: the same op,
+attr, old and new value, at the node that the entry links, maps or pairs
+with it (or below one, by the same path) on the ``a`` side, or a drift
+finding of a mirroring entry at its own node.  A copy of an ``a`` change
+takes that change's status, know-how, reasons and notes, so one
+``known_change`` explains both; a copy of a drift finding keeps its own.
+Either way it stays a finding of its own, and counts for the exit code.
 """
 
 from __future__ import annotations
 
+import json
 from fnmatch import fnmatchcase
 from functools import cache
 from importlib.resources import files
@@ -65,8 +75,9 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict
 from .compare import COMPARATORS, Compare
 from .diff import Change, Op
 from .ir import AttrValue, Document, Node
-from .knowhow import Knowhow, PatternText, Status, explain, violations
-from .selector import SelectorError, parse, parse_pattern
+from .knowhow import Equivalence, Knowhow, PatternText, Status, explain, violations
+from .knowhow.drift import links
+from .selector import Selector, SelectorError, parse, parse_pattern
 
 Severity = Literal["info", "warning", "breaking"]
 SEVERITIES: tuple[Severity, ...] = ("breaking", "warning", "info")
@@ -245,6 +256,12 @@ def _as_set(v: AttrValue) -> set[AttrValue]:
 # Verdict
 # ---------------------------------------------------------------------------
 
+class SameAs(BaseModel):
+    """The finding a copy repeats: a change at *selector*, or the drift finding of *drift* there."""
+    selector: str
+    drift: str | None = None
+
+
 class Finding(BaseModel):
     change: Change
     status: Status
@@ -252,6 +269,7 @@ class Finding(BaseModel):
     knowhow: list[str] = []          # ids of the explaining / suppressing entries
     reasons: list[str] = []
     notes: list[str] = []
+    same_as: SameAs | None = None    # this repeats that finding (see "Copies" above)
 
     @property
     def namespace(self) -> str:
@@ -284,4 +302,43 @@ def judge(changes: list[Change], a: Document, b: Document,
             reasons=[r.strip() for e in ex.by if (r := e.reason)],
             notes=[n.text.strip() for n in ex.notes],
         ))
-    return Verdict(findings=findings, violations=violations(knowhow, b), fail_on=policy.fail_on)
+    return Verdict(findings=_copies(findings, knowhow, a, b), violations=violations(knowhow, b),
+                   fail_on=policy.fail_on)
+
+
+def _copies(findings: list[Finding], knowhow: Knowhow, a: Document, b: Document) -> list[Finding]:
+    """*findings*, with ``same_as`` set on the copies (see "Copies" above)."""
+    mirroring = {e.id for e in knowhow.entries if isinstance(e, Equivalence) and e.mirrors == "a"}
+    if not mirroring:
+        return findings
+    head, base = links(knowhow, b), links(knowhow, a)        # a removed node is found in A
+    changes: dict[tuple[str, ...], Finding] = {}
+    drifts: dict[tuple[str, ...], Finding] = {}
+    for f in findings:
+        if f.change.drift is None or f.change.drift in mirroring:
+            (changes if f.change.drift is None else drifts).setdefault(_edit(f.change, f.change.selector), f)
+    out = []
+    for f in findings:
+        c = f.change
+        there = _counterpart(c.selector, base if c.op == "removed" else head) if c.drift is None else None
+        if there and (orig := changes.get(_edit(c, there))) and orig is not f:
+            f = f.model_copy(update={"status": orig.status, "knowhow": orig.knowhow, "reasons": orig.reasons,
+                                     "notes": orig.notes, "same_as": SameAs(selector=there)})
+        elif c.drift is None and (orig := drifts.get(_edit(c, c.selector))):
+            f = f.model_copy(update={"same_as": SameAs(selector=c.selector, drift=orig.change.drift)})
+        out.append(f)
+    return out
+
+
+def _edit(c: Change, selector: str) -> tuple[str, ...]:
+    """What makes two changes the same: where, op, attr, old and new value."""
+    return (selector, c.op, str(c.attr), *(json.dumps(v, sort_keys=True, default=str) for v in (c.old, c.new)))
+
+
+def _counterpart(selector: str, pairs: dict[Selector, Selector]) -> str | None:
+    """*selector* on the ``a`` side: the nearest linked ancestor's counterpart, with the rest of the path."""
+    sel = parse(selector)
+    for anc in sel.ancestors():
+        if (other := pairs.get(anc)) is not None:
+            return str(Selector(other.namespace, (*other.segments, *sel.segments[len(anc.segments):])))
+    return None

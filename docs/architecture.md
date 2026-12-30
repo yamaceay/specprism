@@ -136,7 +136,8 @@ diff rules) add `*` (within a segment) and `**` (any depth).
 
 A `Finding` is a `Change` with its `status` (`explained`, `suppressed`,
 `unexplained`), `severity` (`info`, `warning`, `breaking`), and the ids,
-reasons and notes of the know-how that matched. A `Verdict` holds the
+reasons and notes of the know-how that matched, and `same_as` when it
+repeats another finding under a `mirrors: a` entry (ADR 0012). A `Verdict` holds the
 findings, the violated `expect` entries and `fail_on`; `verdict.ok` decides
 the exit code.
 

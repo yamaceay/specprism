@@ -36,9 +36,25 @@ def lint(knowhow: Knowhow, docs: Iterable[Document] = (), *, ci: bool = False) -
         seen.add(e.id)
         if e.provenance.source == "ai-draft" and not e.provenance.reviewed_by:
             issues.append(Issue("error" if ci else "warning", e.id, "AI draft without reviewed_by"))
+        if isinstance(e, Equivalence) and e.checked and not e.mirrors and _same_reader(e, docs):
+            issues.append(Issue("warning", e.id, f"this equivalence links {_ns(e.a)} and {_ns(e.b)}, read the "
+                                "same way; add mirrors: a to report repeated changes once"))
         if docs and not isinstance(e, Expect):
             issues += [Issue("warning", e.id, f"{text} matches no node") for text in _unresolved(e, docs)]
     return issues
+
+
+def _ns(text: str) -> str:
+    return text.partition(":")[0]
+
+
+def _same_reader(e: Equivalence, docs: list[Document]) -> bool:
+    """Whether both sides of *e* are read by the same extractor in one of *docs* (their sources'
+    kinds share a prefix), so a change on one side can repeat on the other exactly."""
+    def prefix(doc: Document, ns: str) -> str | None:
+        node = doc.root.children.get(ns)
+        return node.kind.partition(".")[0] if node else None
+    return any((p := prefix(d, _ns(e.a))) is not None and p == prefix(d, _ns(e.b)) for d in docs)
 
 
 def _unresolved(e: Note | KnownChange | Suppress | Equivalence, docs: list[Document]) -> list[str]:

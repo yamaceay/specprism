@@ -5,7 +5,7 @@ while the version is 0.x, a minor version may change a format, and each
 such change has an "Upgrading" note saying what to edit; a patch version
 never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
 
-## Unreleased
+## 0.15.0 (2026-12-30)
 
 ### Added
 

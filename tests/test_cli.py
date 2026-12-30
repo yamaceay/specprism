@@ -264,25 +264,38 @@ def test_export_runs_in_the_working_tree_and_a_checkout_of_the_base(repo: Path) 
     assert len(worktrees.stdout.splitlines()) == 1                    # the checkout is gone
 
 
+def _env(root: Path, cfg: str | None) -> tuple[Path, Path]:
+    """A Python environment at *root* with a scripts directory and, if *cfg*, a pyvenv.cfg."""
+    (root / "bin").mkdir(parents=True)
+    if cfg is not None:
+        (root / "pyvenv.cfg").write_text(cfg)
+    return root, root / "bin"
+
+
 def test_export_runs_in_the_callers_environment(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # uvx puts specprism's own isolated environment first on PATH; the export must not get its python.
-    own = repo.parent / "isolated-bin"
-    own.mkdir()
-    (own / "whereami").write_text("#!/bin/sh\necho isolated\n")
-    (own / "whereami").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{own}{os.pathsep}{os.environ['PATH']}")
+    # uvx runs specprism in a throwaway environment and puts it first on PATH; the export must not
+    # get its python.
+    prefix, scripts = _env(repo.parent / "uvx-env", "uv = 0.14.0\nrelocatable = true\n")
+    (scripts / "whereami").write_text("#!/bin/sh\necho isolated\n")
+    (scripts / "whereami").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{scripts}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.delenv("VIRTUAL_ENV", raising=False)
-    monkeypatch.setattr(service.sysconfig, "get_path", lambda name: str(own))
+    monkeypatch.setattr(service, "_own_env", lambda: (str(scripts), str(prefix)))
     assert "exited with 9" in fail("check", "--export", "command -v whereami || exit 9")
 
 
-def test_export_env_keeps_an_activated_environment(tmp_path: Path) -> None:
-    env, scripts = tmp_path / "env", tmp_path / "env" / "bin"
-    scripts.mkdir(parents=True)
-    environ = {"PATH": os.pathsep.join([str(scripts), "/usr/bin"])}
-    assert service.export_env(environ, str(scripts), str(env))["PATH"] == "/usr/bin"       # uvx: dropped
-    activated = environ | {"VIRTUAL_ENV": str(env)}
-    assert service.export_env(activated, str(scripts), str(env)) == activated                # uv run: kept
+def test_export_env_drops_only_a_tool_environment(tmp_path: Path) -> None:
+    def path(prefix: Path, scripts: Path, **extra: str) -> str:
+        environ = {"PATH": os.pathsep.join([str(scripts), "/usr/bin"])} | extra
+        return service.export_env(environ, str(scripts), str(prefix))["PATH"]
+
+    tool = _env(tmp_path / "tool", "uv = 0.14.0\nrelocatable = true\n")
+    assert path(*tool) == "/usr/bin"                                        # uvx: dropped
+    assert path(*tool, VIRTUAL_ENV=str(tool[0])).startswith(str(tool[1]))   # activated: kept
+    venv = _env(tmp_path / "venv", "uv = 0.14.0\ninclude-system-site-packages = false\n")
+    assert path(*venv).startswith(str(venv[1]))                             # uv venv, pip install: kept
+    plain = _env(tmp_path / "plain", None)
+    assert path(*plain).startswith(str(plain[1]))     # setup-python, Docker, conda: no pyvenv.cfg, kept
 
 
 def test_export_errors_say_where(repo: Path) -> None:

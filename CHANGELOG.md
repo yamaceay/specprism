@@ -11,8 +11,10 @@ while the version is 0.x, minor versions may change formats.
   command with specprism's own isolated environment first on `PATH`, so
   `python scripts/export_openapi.py` could not import the app ("No module
   named 'fastapi'"). The command now runs in the caller's environment, as
-  ADR 0009 says: specprism's own scripts directory is left off `PATH`, unless
-  it is the environment the caller activated.
+  ADR 0009 says: when specprism runs in uv's throwaway tool environment
+  (`relocatable = true` in its `pyvenv.cfg`), that environment's scripts are
+  left off `PATH`, unless the caller activated it. Every other setup (a
+  venv, a plain or conda Python, a Docker image) runs the command as before.
 
 ## 0.14.0 (2026-12-30)
 

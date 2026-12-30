@@ -7,6 +7,10 @@ while the version is 0.x, minor versions may change formats.
 
 ### Added
 
+- `--format plain`, and `check` writes it by default when stdout is a
+  terminal (without `--output`): the `md` report without Markdown, with
+  aligned counts. Files, pipes and the Action still get `md` (ADR 0013).
+
 - `mirrors: a` on an `equivalence` drift check: impl's changes that exactly
   repeat a linked api change take its verdict and are shown once. So one
   `known_change` on the committed spec explains an intended breaking change
@@ -17,6 +21,12 @@ while the version is 0.x, minor versions may change formats.
   copy: the finding it repeats. An added field: every finding is still one
   record, and no existing field changed. `md` shows a copy on the line of
   the finding it repeats, and counts lines.
+
+### Changed
+
+- In `md`, an unexplained finding at a severity that does not fail the
+  check is marked ⚠️ (warning) or ℹ️ (info) instead of ❌, so ❌ means
+  "fails the check".
 
 ### Upgrading
 

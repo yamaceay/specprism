@@ -68,6 +68,7 @@ nav:
           - 0010 A root spec is a project: adr/0010-a-root-spec-is-a-project.md
           - 0011 The PR that adds the setup: adr/0011-the-pr-that-adds-the-setup.md
           - 0012 Mirrored changes: adr/0012-mirrored-changes.md
+          - 0013 Plain text in a terminal: adr/0013-plain-text-in-a-terminal.md
   - Project:
       - Changelog: changelog.md
       - Contributing: contributing.md

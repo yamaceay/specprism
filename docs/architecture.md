@@ -11,7 +11,7 @@ read the [Tutorial](tutorial.md).
  ───────                 ───────              ───────                 ───────────────           ──────
  openapi.yaml ─┐
  src/**/*.py  ─┼─ extractors ─▶ Document ─▶ diff(A, B) ──┐
- (git rev or   │   (plugins)    (one tree)  drift(B)  ───┴▶ Change[] ─▶ know-how ─▶ policy ─▶ Verdict ─▶ text / md / sarif / json
+ (git rev or   │   (plugins)    (one tree)  drift(B)  ───┴▶ Change[] ─▶ know-how ─▶ policy ─▶ Verdict ─▶ text / md / plain / sarif / json
   working tree)┘                                                    (explained?)  (severity)
 ```
 
@@ -55,7 +55,7 @@ src/specprism/
       migrate.py      know-how v2 -> v3
     typemap.py        type equivalence for drift checks (OpenAPI <-> Python)
     policy.py         severities, judge() -> Verdict
-    report.py         text, changes, json, md, sarif
+    report.py         text, changes, json, md, plain, sarif
   extractors/
     __init__.py       the Extractor interface, build(project, files) -> Document
     openapi.py        OpenAPI 3.0 / 3.1

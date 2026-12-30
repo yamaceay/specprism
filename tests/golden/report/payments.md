@@ -36,10 +36,10 @@
 
 <details><summary><b>info</b> (8)</summary>
 
-- ❌ **modified** `api` · info.version: `1.0.0` → `2.0.0`
-- ❌ **added** `api:schemas/BankTransfer`
-- ❌ **added** `api:schemas/CardPayment`
-- ❌ **added** `api:schemas/DigitalWallet`
+- ℹ️ **modified** `api` · info.version: `1.0.0` → `2.0.0`
+- ℹ️ **added** `api:schemas/BankTransfer`
+- ℹ️ **added** `api:schemas/CardPayment`
+- ℹ️ **added** `api:schemas/DigitalWallet`
 - ✅ **modified** `api:schemas/Money/properties/amount` · doc: `Decimal amount. Must be positive.` → `Decimal amount. Must be greater than zero.`
   > minimum 0.01 added: zero-value payments caused downstream processor errors and are now rejected at validation.
   <sub>know-how: amount-minimum</sub>

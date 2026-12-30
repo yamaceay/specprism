@@ -704,8 +704,12 @@ The `pyrules` built-ins are described in section 6.
 
 `--format`: `text` (unified YAML diff, the default for `diff`, followed by
 drift findings and violated expectations), `changes`
-(YAML), `json`, `md` (the default for `check`, made for PR comments), and
-`sarif` for code scanning. `md` puts repeated findings on one line with a
+(YAML), `json`, `md` (made for PR comments), `plain` (the same for a
+terminal), and `sarif` for code scanning. Without `--format`, `check`
+writes `plain` to a terminal and `md` to a file or a pipe (ADR 0013). In
+both, a finding's marker says what it does to the check: ❌ (`✗`)
+unexplained and failing, ⚠️ (`!`) or ℹ️ (`·`) unexplained at a severity
+that does not fail, ✅ (`✓`) explained, 🔇 (`-`) suppressed. `md` puts repeated findings on one line with a
 count and three examples (the same edit, such as `maximum: null → 100` on 97
 parameters, or a node of the same name removed in many places); `changes`,
 `json` and `sarif` keep one record per change. In SARIF each change is located at its node in B

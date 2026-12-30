@@ -368,7 +368,7 @@ def test_verdict_fails_only_on_unexplained_fail_on_severities() -> None:
     assert not judge([], a, b, expect).ok
 
 
-@pytest.mark.parametrize("fmt", ["md", "changes", "json", "text", "sarif"])
+@pytest.mark.parametrize("fmt", ["md", "plain", "changes", "json", "text", "sarif"])
 def test_payments_report(fmt: str, update_golden: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     from specprism.extractors.openapi import extract_file
 
@@ -616,7 +616,7 @@ def test_markdown_groups_repeated_findings() -> None:
 
     a, b = api(5, False), api(5, True)
     md = render("md", judge(diff(a, b), a, b), a, b)
-    assert "- ❌ **modified** ×5 `…/parameters/query/limit/schema` · maximum: `null` → `100`" in md
+    assert "- ⚠️ **modified** ×5 `…/parameters/query/limit/schema` · maximum: `null` → `100`" in md
     assert "- ❌ **removed** ×5 `…/properties/igic`" in md
     assert md.count("  - `api:") == 6 and md.count("… and 2 more") == 2         # 3 examples each
     a, b = api(3, False), api(3, True)                                             # no more than the examples

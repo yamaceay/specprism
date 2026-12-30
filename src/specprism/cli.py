@@ -117,6 +117,11 @@ def _show_warning(message: Any, *_: Any, **__: Any) -> None:
 warnings.showwarning = _show_warning
 
 
+def _terminal() -> bool:
+    """Whether stdout is a terminal: ``check`` then defaults to ``plain`` (ADR 0013)."""
+    return sys.stdout.isatty()
+
+
 def write(text: str, output: Path | None) -> None:
     if output:
         output.write_text(text, encoding="utf-8")
@@ -171,7 +176,8 @@ def diff(specs: Specs = None, base: Base = None, head: Head = None, config: Conf
 @app.command()
 @errors
 def check(specs: CheckSpecs = None, base: Base = None, head: Head = None, config: Config = None,
-          fmt: Annotated[Format, typer.Option("--format", "-f")] = "md",
+          fmt: Annotated[Format | None, typer.Option(
+              "--format", "-f", help="Default: plain in a terminal, else md")] = None,
           knowhow: KnowhowOpt = None, policy: PolicyOpt = None, ignore_attr: IgnoreAttr = None,
           expand_refs: ExpandRefs = False, flatten_allof: FlattenAllOf = False,
           detect_renames: DetectRenames = False, show_suppressed: ShowSuppressed = False,
@@ -181,6 +187,7 @@ def check(specs: CheckSpecs = None, base: Base = None, head: Head = None, config
     Without --base (or with one spec file) only HEAD is checked: drift and expect entries.
     """
     tuning = Tuning(tuple(ignore_attr or ()), expand_refs, flatten_allof, detect_renames)
+    fmt = fmt or ("plain" if output is None and _terminal() else "md")
     if not _report(fmt, specs, base, head, config, knowhow, policy, tuning, show_suppressed, output,
                    check=True, export=export).ok:
         raise typer.Exit(1)

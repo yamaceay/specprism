@@ -69,6 +69,10 @@ install the app first, so the export can import it:
           export: python scripts/export_openapi.py
 ```
 
+The pull request that adds the setup checks drift only, because its base
+has no `specprism.yaml` to export from; it says so in the log. Once it is
+merged, later pull requests are checked for breaking changes too.
+
 The same steps by hand, without the action, are `uvx specprism@0.14.1 check
 --base "origin/${{ github.base_ref }}" --format md -o specprism.md` after a
 checkout with `fetch-depth: 0`.

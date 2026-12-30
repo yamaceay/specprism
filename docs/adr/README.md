@@ -17,3 +17,4 @@ is not edited once accepted: a later record supersedes it.
 | [0008](0008-refs-into-a-schema.md) | A ref into a schema points at its node | accepted |
 | [0009](0009-export-commands.md) | Generated sources come from a command that is passed explicitly | accepted |
 | [0010](0010-a-root-spec-is-a-project.md) | One spec at the root is a project | accepted |
+| [0011](0011-the-pr-that-adds-the-setup.md) | The change that adds the setup is checked for drift only | accepted |

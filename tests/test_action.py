@@ -49,14 +49,21 @@ def git(cwd: Path, *args: str) -> None:
 
 @pytest.fixture
 def pr(tmp_path: Path) -> Path:
+    return _pr(tmp_path, PROJECT)
+
+
+def _pr(tmp_path: Path, project: str, *, on_main: bool = True) -> Path:
+    """A shallow checkout of the PR branch; *project* is committed on main, or only on the branch."""
     remote = tmp_path / "remote"
     remote.mkdir()
     git(remote, "init", "-q", "-b", "main")
     shutil.copy(EX / "catalog_v1.yaml", remote / "openapi.yaml")
-    (remote / "specprism.yaml").write_text(PROJECT)
+    if on_main:
+        (remote / "specprism.yaml").write_text(project)
     git(remote, "add", ".")
     git(remote, "commit", "-qm", "v1")
     git(remote, "checkout", "-qb", "feature")
+    (remote / "specprism.yaml").write_text(project)
     shutil.copy(EX / "catalog_v2.yaml", remote / "openapi.yaml")
     shutil.copy(EX / "catalog.knowhow.yaml", remote / "knowhow.yaml")
     git(remote, "add", ".")
@@ -92,6 +99,7 @@ def action(work: Path, **inputs: str) -> tuple[int, dict[str, str], Path]:
     for path in (out, summary, fakes / "gh.log", fakes / "uvx.log"):
         path.write_text("")
     proc = subprocess.run(["bash", str(SCRIPT)], cwd=work, env=env, capture_output=True, text=True)
+    (fakes / "stderr.txt").write_text(proc.stderr)
     outputs = dict(line.split("=", 1) for line in out.read_text().splitlines() if "=" in line)
     return proc.returncode, outputs, fakes
 
@@ -185,3 +193,13 @@ def test_export_runs_before_the_check_on_both_sides(pr: Path) -> None:
     code, outputs, fakes = action(pr, export=f"cp '{EX / 'catalog_v1.yaml'}' openapi.yaml")
     assert "--export" in log(fakes, "uvx")
     assert (code, outputs["exit-code"]) == (0, "0")
+
+
+def test_the_pr_that_adds_the_setup_checks_drift_only(tmp_path: Path) -> None:
+    # main has the spec but no specprism.yaml yet, so nothing there can be exported: the first PR
+    # passes on drift alone (here none), though v1 -> v2 is breaking, and says why.
+    project = PROJECT.replace("path: openapi.yaml", "path: build/openapi.yaml")
+    work = _pr(tmp_path, project, on_main=False)
+    code, outputs, fakes = action(work, export="mkdir -p build && cp openapi.yaml build/openapi.yaml")
+    assert (code, outputs["exit-code"]) == (0, "0")
+    assert "origin/main has no specprism.yaml yet: checking drift only" in (fakes / "stderr.txt").read_text()

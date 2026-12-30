@@ -63,6 +63,22 @@ jobs:
           test "${{ steps.passes.outputs.exit-code }}" = 0
           grep -q "no unexplained blocking changes" "${{ steps.passes.outputs.report }}"
 
+  readme:
+    name: README quick start (on a built wheel, under uvx)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        run: uv build --wheel -o dist
+
+      - name: Quick start
+        run: scripts/readme_smoke.sh dist/*.whl
+
   lint-and-docs:
     runs-on: ubuntu-latest
     steps:

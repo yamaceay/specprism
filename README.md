@@ -111,6 +111,10 @@ uvx specprism init --export "./gradlew generateOpenApiDocs" \
 uvx specprism check --base origin/main --export "./gradlew generateOpenApiDocs"
 ```
 
+Until the files `init` writes are on main, the check warns and checks drift
+only, so the pull request that adds them can pass. Once they are merged, the
+same command also checks breaking changes against main.
+
 `uvx` comes with [uv](https://docs.astral.sh/uv/). To keep specprism
 installed (Python 3.11 or newer):
 

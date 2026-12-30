@@ -10,8 +10,11 @@ are relative to the current directory.
 ``export`` (``--export``) is a shell command that writes generated sources,
 such as a FastAPI app's OpenAPI document.  It runs in the project directory
 of the working tree and, for a git revision, of a temporary checkout of it,
-which is then read as a directory.  It runs only when a caller passes it:
-never from a project file, and never from the MCP server.  It runs in the
+which is then read as a directory.  A base revision without the project
+file predates the setup, so nothing there can be exported: the change that
+adds the setup is checked for drift only, with a warning (ADR 0011).  It
+runs only when a caller passes it: never from a project file, and never
+from the MCP server.  It runs in the
 caller's environment: ``uvx`` puts specprism's own throwaway environment
 first on ``PATH``, so that entry is dropped (:func:`export_env`), and
 ``python`` in the command is the project's.
@@ -42,7 +45,7 @@ from .core.compare import DiffRule, RenameSettings
 from .core.config import FILENAME, Project, Source
 from .core.diff import Change
 from .core.diff import diff as structural_diff
-from .core.gitio import Files, checkout, classify, files_at
+from .core.gitio import Files, GitFiles, checkout, classify, files_at, is_revision
 from .core.ir import Document, Node
 from .core.knowhow import Issue, Knowhow, KnownChange, drift, entry_ids, lint, stale
 from .core.policy import Policy, Verdict, judge
@@ -189,11 +192,29 @@ def pair(specs: list[Path] | None, base: str | None, head: str | None, config: P
     assert found is not None
     if base is None and not single:
         raise ValueError("--base is required with a project")
+    file = config or Path(FILENAME)
+    if export and base is not None and file.is_file() and not _set_up_at(file, base):
+        warnings.warn(f"{base} has no {file.name} yet: checking drift only; breaking changes are checked "
+                      "once this setup is merged", stacklevel=2)
+        base = None
     found = tuning.apply(found)
     label = head or "working tree"
     with _exported(found.root, export, head, *([base] if base is not None else [])) as (h, *bs):
         b = load(found, h)
         return Pair(load(found, bs[0]) if bs else b, b, (base or label, label), found)
+
+
+def _set_up_at(file: Path, rev: str) -> bool:
+    """Whether *rev*, if it is an existing git revision, has the project *file*: other refs fail later,
+    where they are read."""
+    root = file.resolve().parent
+    if classify(root, rev) != "revision" or not is_revision(root, rev):
+        return True
+    try:
+        GitFiles(root, rev).read(file.name)
+    except FileNotFoundError:
+        return False
+    return True
 
 
 @contextmanager

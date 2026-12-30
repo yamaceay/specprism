@@ -272,6 +272,28 @@ def _env(root: Path, cfg: str | None) -> tuple[Path, Path]:
     return root, root / "bin"
 
 
+def test_the_change_that_adds_the_setup_is_checked_for_drift_only(repo: Path) -> None:
+    # HEAD has the spec but no specprism.yaml: the export cannot run there, so the first pull request
+    # that adds the setup checks drift only, and later ones are checked against their base.
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                       check=True, capture_output=True)
+
+    git("rm", "-q", "--cached", "specprism.yaml")
+    git("commit", "-qm", "no setup yet")
+    (repo / "knowhow/payments.knowhow.yaml").unlink()                 # v1 -> v2 stays unexplained
+    assert "❌" in run("check", "--base", "HEAD", code=1)             # no export: the base is compared
+    config = yaml.safe_load((repo / "specprism.yaml").read_text())
+    config["sources"][0]["path"] = "build/openapi.yaml"
+    (repo / "specprism.yaml").write_text(yaml.safe_dump(config))
+    with pytest.warns(UserWarning, match="HEAD has no specprism.yaml yet: checking drift only"):
+        run("check", "--base", "HEAD", "--export", EXPORT)           # nothing at the base to compare
+    assert "nope" in fail("check", "--base", "nope", "--export", EXPORT)   # not a revision: still an error
+    git("add", "specprism.yaml")
+    git("commit", "-qm", "the setup")
+    assert "❌" in run("check", "--base", "HEAD", "--export", EXPORT, code=1)   # merged: v1 -> v2 compared
+
+
 def test_export_runs_in_the_callers_environment(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # uvx runs specprism in a throwaway environment and puts it first on PATH; the export must not
     # get its python.

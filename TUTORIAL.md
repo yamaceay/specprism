@@ -443,7 +443,12 @@ specprism check --export "python scripts/export_openapi.py"
 Without `--spec`, there is no committed spec: the export is `api`, and
 `check --base origin/main --export ...` reports breaking changes in the spec
 the code produces. Both are ordinary project and know-how files, so edit
-them like any other. The CI setup is in
+them like any other.
+
+Until these files are on main, there is nothing at the base to export:
+`check --base origin/main --export ...` warns, checks drift only, and exits
+by that. So the pull request that adds them can pass, and later ones are
+checked against main (ADR 0011). The CI setup is in
 [docs/ci.md](docs/ci.md#github-actions).
 
 **Any framework with an export command.** Spring, ASP.NET Core, NestJS,

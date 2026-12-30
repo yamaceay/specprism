@@ -3,6 +3,17 @@
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
 while the version is 0.x, minor versions may change formats.
 
+## Unreleased
+
+### Fixed
+
+- The pull request that adds specprism with `init --fastapi` or
+  `init --export` no longer fails: with `--export`, a base revision without
+  `specprism.yaml` is not exported or read. That run checks drift only and
+  warns "origin/main has no specprism.yaml yet: checking drift only";
+  later pull requests are checked against their base as before. Any other
+  failure of the export at the base is still an error (ADR 0011).
+
 ## 0.14.1 (2026-12-30)
 
 ### Fixed

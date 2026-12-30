@@ -713,6 +713,13 @@ parameters, or a node of the same name removed in many places); `changes`,
 explained or suppressed changes carry a suppression with the know-how reason.
 Suppressed changes are hidden unless `--show-suppressed`.
 
+A copy under `mirrors: a` (section 8) carries `same_as` in `changes` and
+`json`, and in SARIF under `properties`: `{selector: ...}` names the
+finding it repeats, and `drift: <entry id>` is added when that is a drift
+finding. The selector is enough to find it, because a copy has the same
+`op`, `attr`, `old` and `new` as its original by definition. The original
+is one of the records, unless it is suppressed and hidden.
+
 | code | meaning                                                                 |
 |------|-------------------------------------------------------------------------|
 | 0    | ok                                                                      |

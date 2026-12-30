@@ -76,4 +76,6 @@ uv tool install specprism    # Python 3.11+
   how to add a source format or commands.
 - [Decision records](adr/README.md) and [Contributing](contributing.md).
 
-specprism is young (0.x); formats may still change between minor versions.
+specprism is young (0.x). Its formats freeze at 1.0; until then a minor
+version may change them, and the [changelog](changelog.md) says what to
+edit for each change.

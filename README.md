@@ -245,9 +245,11 @@ configuration error.
 
 ## Status
 
-specprism is young (0.x): the tree, selectors and file formats are settling,
-and may still change between minor versions. Code support is Python only
-for now (see "What it reads today"). Feedback and issues are welcome.
+specprism is young (0.x). Its formats freeze at 1.0: `specprism.yaml`,
+know-how and policy files, selectors, the IR, and the `json` and SARIF
+reports. Until then a minor version may change them, and every such change
+gets an "Upgrading" note in the [changelog](https://github.com/yamaceay/specprism/blob/main/CHANGELOG.md) that says what to
+edit. Feedback and issues are welcome.
 
 Use it from your AI tool: `specprism mcp` is an MCP server (read-only, local),
 listed in the [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.yamaceay/specprism)

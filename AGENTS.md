@@ -24,7 +24,8 @@ verification.
 - **Small and complete:** code, tests and docs in one pull request per topic.
   User-facing changes update `TUTORIAL.md`; interface changes update
   `docs/architecture.md`; a change to an interface, default or promise to
-  users adds an ADR under `docs/adr/`.
+  users adds an ADR under `docs/adr/`; a change to a format (ADR 0014)
+  adds an "Upgrading" note to `CHANGELOG.md`.
 - **Every behaviour has a test.** Extractors have golden tests in
   `tests/golden/<case>/`. CLI tests assert exit codes.
 - **Deterministic output:** the same input gives the same bytes. No reliance

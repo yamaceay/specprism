@@ -1,8 +1,9 @@
 # Changelog
 
 All notable changes. Versions follow [semantic versioning](https://semver.org/);
-while the version is 0.x, minor versions may change formats, and each such
-change has an "Upgrading" note saying what to edit. Formats freeze at 1.0.
+while the version is 0.x, a minor version may change a format, and each
+such change has an "Upgrading" note saying what to edit; a patch version
+never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
 
 ## Unreleased
 

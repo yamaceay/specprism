@@ -93,16 +93,17 @@ In a repository with one spec at its root (`openapi.yaml`, `openapi.json`,
 uvx specprism check --base origin/main   # your branch vs main: exit 1 on an unexplained breaking change
 ```
 
-When the code produces the spec, one command sets up both checks: breaking
-changes in the spec the code produces, and drift from the committed spec:
+When the code produces the spec, one command sets up both checks, and one
+run does both: breaking changes in the spec the code produces since main, and
+drift from the committed spec (without `--base`, drift only):
 
 ```bash
 uvx specprism init --fastapi app.main:app --spec openapi.yaml       # FastAPI
-uvx specprism check --export "python scripts/export_openapi.py"
+uvx specprism check --base origin/main --export "python scripts/export_openapi.py"
 
 uvx specprism init --export "./gradlew generateOpenApiDocs" \
     --output build/openapi.json --spec openapi.yaml                 # any other framework
-uvx specprism check --export "./gradlew generateOpenApiDocs"
+uvx specprism check --base origin/main --export "./gradlew generateOpenApiDocs"
 ```
 
 `uvx` comes with [uv](https://docs.astral.sh/uv/). To keep specprism

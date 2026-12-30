@@ -211,18 +211,23 @@ def init(force: Annotated[bool, typer.Option("--force", help="Overwrite existing
              "--fastapi", help="Set up the FastAPI app module:attribute (e.g. app.main:app), read through its "
                                "OpenAPI export")] = None,
          spec: Annotated[str | None, typer.Option(
-             "--spec", help="With --fastapi: the committed spec that the app's export must agree with")] = None,
+             "--spec", help="With --fastapi or --export: the committed spec that the code's export must "
+                            "agree with")] = None,
+         export: Annotated[str | None, typer.Option(
+             "--export", help="Set up any framework through the command that writes its OpenAPI or "
+                              "Swagger 2.0 document (e.g. './gradlew generateOpenApiDocs'); needs --output")] = None,
+         output: Annotated[str | None, typer.Option(
+             "--output", help="With --export: the file the command writes")] = None,
          ) -> None:
-    """Write a starter specprism.yaml (and, with --fastapi, an export script and drift checks)."""
-    out = starter.files(fastapi, spec)
+    """Write a starter specprism.yaml (and, with --fastapi or --export, drift checks)."""
+    out = starter.files(fastapi, spec, export, output)
     if not force and (found := [p for p in out if Path(p).exists()]):
         raise ValueError(f"{', '.join(found)} exist{'s' * (len(found) == 1)} (use --force to overwrite)")
     for name, text in out.items():
         Path(name).parent.mkdir(parents=True, exist_ok=True)
         Path(name).write_text(text, encoding="utf-8")
         typer.echo(f"Written {name}", err=True)
-    typer.echo(f"Next: specprism check --export \"python {starter.SCRIPT}\"" if fastapi else
-               f"Next: edit the sources in {FILENAME}, then run 'specprism extract'", err=True)
+    typer.echo(starter.next_step(fastapi, export), err=True)
 
 
 # -- know-how ---------------------------------------------------------------

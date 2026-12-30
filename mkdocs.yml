@@ -39,6 +39,7 @@ nav:
   - Guides:
       - Examples: examples.md
       - Tutorial: tutorial.md
+      - Any framework: frameworks.md
       - CI: ci.md
       - Use it from your AI tool: mcp.md
   - Case studies:

@@ -12,6 +12,13 @@ while the version is 0.x, minor versions may change formats.
   `specprism.yaml`:
   `check --base origin/main` reads it as `api`, and `knowhow/` as know-how
   if it exists, and says so. With two such files it asks for a project file.
+- `specprism init --export CMD --output FILE` sets up any framework that
+  writes its OpenAPI or Swagger 2.0 document with a command (Spring with
+  springdoc, ASP.NET Core, NestJS, Django, Litestar, Go's swag, Rust's
+  utoipa, TypeSpec): a project that reads FILE and, with `--spec`, the same
+  drift checks as `--fastapi`. The command is not stored in
+  `specprism.yaml`; `check --export CMD` runs it. The new page
+  [Any framework](docs/frameworks.md) has the export command for each.
 
 ## 0.13.0 (2026-12-29)
 

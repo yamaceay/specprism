@@ -268,11 +268,33 @@ def test_a_directory_with_one_spec_needs_no_project_file(repo: Path) -> None:
 
 def test_init_writes_a_valid_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/app.py").touch()
     run("init")
     project = Project.load(tmp_path / "specprism.yaml")
+    assert "# - namespace: code" in (tmp_path / "specprism.yaml").read_text()
     assert [r.match for r in project.diff.rules] == ["code:**"]
     assert "exists" in runner.invoke(app, ["init"]).output
     run("init", "--force")
+
+
+@pytest.mark.parametrize(("file", "args"), [
+    ("openapi.yaml", []),
+    (".venv/activate.py", []),
+    ("__pycache__/helper.py", []),
+    ("generate.py", ["--spec-only"]),
+])
+def test_init_spec_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, file: str, args: list[str]) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / file).parent.mkdir(exist_ok=True)
+    (tmp_path / file).touch()
+    run("init", *args)
+    path = tmp_path / "specprism.yaml"
+    project = Project.load(path)
+    assert [(s.namespace, s.extractor, s.path) for s in project.sources] == [("api", "openapi", "openapi.yaml")]
+    assert project.diff.rules == []
+    text = path.read_text()
+    assert "namespace: code" not in text and "code:**" not in text
 
 
 EXPORT = "mkdir -p build && cp spec/openapi.yaml build/openapi.yaml"
@@ -435,6 +457,9 @@ def test_init_export_sets_up_any_framework(tmp_path: Path, monkeypatch: pytest.M
 
 def test_init_options_are_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
+    assert "--spec-only" in run("init", "--help")
+    assert "--spec-only" in fail("init", "--spec-only", "--fastapi", "app.main:app")
+    assert "--spec-only" in fail("init", "--spec-only", "--export", "make api", "--output", "api.json")
     assert "--spec needs --fastapi or --export" in fail("init", "--spec", "openapi.yaml")
     assert "expected module:attribute" in fail("init", "--fastapi", "app.main")
     assert "--export needs --output" in fail("init", "--export", "make openapi")

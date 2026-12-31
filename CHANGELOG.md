@@ -11,6 +11,8 @@ never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
 
 - `check` and `diff` accept `REV:PATH` for either spec file, so you can
   compare a file in git with your working tree or another revision.
+- `specprism init --spec-only` leaves out the Python source example and its
+  rename rule. Plain `init` does the same when it finds no `.py` files.
 
 ## 0.15.0 (2026-12-30)
 

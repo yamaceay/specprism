@@ -29,27 +29,38 @@ from .selector import Selector
 
 FILENAME = "specprism.yaml"
 
-TEMPLATE = """\
+_API = """\
 # specprism project: what to extract, how to compare it, what is known about it.
 version: 1
 sources:
   - namespace: api
     extractor: openapi
     path: openapi.yaml
+"""
+_CODE = """\
   # - namespace: code
   #   extractor: pyrules
   #   include: ["src/**/*.py"]
   #   rules: [preset:pydantic]
+"""
+_DIFF = """\
 diff:
   profile: standard
+"""
+_RENAMES = """\
   rules:
     # Refactors rename code often: pair a removed and an added look-alike as
     # one rename below code:.  Remove the rule to report them separately.
     - match: "code:**"
       renames: {enabled: true, threshold: 0.8}
+"""
+_HINTS = """\
 # knowhow: knowhow/          # a file, or a directory of *.knowhow.yaml
 # policy: policy.yaml
 """
+
+TEMPLATE = _API + _CODE + _DIFF + _RENAMES + _HINTS
+SPEC_ONLY_TEMPLATE = _API + _DIFF + _HINTS
 
 
 class Source(BaseModel):

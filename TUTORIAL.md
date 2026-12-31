@@ -75,8 +75,14 @@ setup: with no project file, specprism reads that spec as `api` and
 ([ADR 0010](docs/adr/0010-a-root-spec-is-a-project.md)). With two such
 files, or for anything else, write a project file.
 
-A `specprism.yaml` at the repository root lists the sources. `specprism init`
-writes a starter file to edit:
+A `specprism.yaml` at the repository root lists the sources. Run
+`specprism init` there to write a starter file. If it finds a `.py` file,
+it includes a commented Python source and a rename rule for `code:**`.
+It skips hidden directories and `__pycache__`.
+
+If Python only appears in a helper script, run `specprism init --spec-only`
+to leave both out. Here is a project edited to read both the spec and the
+Python code.
 
 ```yaml
 version: 1
@@ -372,8 +378,8 @@ its members compared. `standard` and
 `lenient` set both; `strict` neither.
 
 No profile
-detects renames under `code:` on its own; the `specprism init` template adds
-a rule for it (refactors rename code often), which you can keep or delete.
+detects renames under `code:` on its own. When `specprism init` includes the
+Python example, it adds a rule for these renames. You can keep or delete it.
 `--ignore-attr doc` and `--detect-renames` on the command line add the
 matching rules on top of the project's.
 

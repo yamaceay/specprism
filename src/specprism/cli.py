@@ -214,6 +214,8 @@ def parse(spec: Annotated[Path, typer.Argument()], output: Output = None) -> Non
 @app.command()
 @errors
 def init(force: Annotated[bool, typer.Option("--force", help="Overwrite existing files")] = False,
+         spec_only: Annotated[bool, typer.Option(
+             "--spec-only", help="Skip the Python example and rename rule even if Python files exist")] = False,
          fastapi: Annotated[str | None, typer.Option(
              "--fastapi", help="Set up the FastAPI app module:attribute (e.g. app.main:app), read through its "
                                "OpenAPI export")] = None,
@@ -227,7 +229,7 @@ def init(force: Annotated[bool, typer.Option("--force", help="Overwrite existing
              "--output", help="With --export: the file the command writes")] = None,
          ) -> None:
     """Write a starter specprism.yaml (and, with --fastapi or --export, drift checks)."""
-    out = starter.files(fastapi, spec, export, output)
+    out = starter.files(fastapi, spec, export, output, spec_only=spec_only)
     if not force and (found := [p for p in out if Path(p).exists()]):
         raise ValueError(f"{', '.join(found)} exist{'s' * (len(found) == 1)} (use --force to overwrite)")
     for name, text in out.items():

@@ -71,6 +71,7 @@ nav:
           - 0013 Plain text in a terminal: adr/0013-plain-text-in-a-terminal.md
           - 0014 Formats freeze at 1.0: adr/0014-formats-freeze-at-1-0.md
           - 0015 Specs at git revisions: adr/0015-rev-path-specs.md
+          - 0016 Spec-only init: adr/0016-spec-only-init.md
   - Project:
       - Changelog: changelog.md
       - Contributing: contributing.md

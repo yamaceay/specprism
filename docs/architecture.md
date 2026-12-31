@@ -36,7 +36,7 @@ selectors only ([ADR 0001](adr/0001-one-tree-and-plugins.md)).
 src/specprism/
   service.py          the operations as a typed API: what the CLI and the MCP server call
   cli.py              the `specprism` command (Typer), thin over service; loads command-group plugins
-  starter.py          the files `specprism init` writes (plain, for a FastAPI app, or for an export command)
+  starter.py          the files `specprism init` writes (spec only, with a Python example, FastAPI or an export command)
   core/
     ir.py             Node, Document, SourceRef: the tree
     selector.py       Selector ("api:schemas/Payment"), patterns ("api:schemas/*")

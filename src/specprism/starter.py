@@ -1,7 +1,8 @@
 """
 starter.py  -  The files ``specprism init`` writes.
 
-Without options: a commented ``specprism.yaml`` (:data:`core.config.TEMPLATE`).
+Plain ``init`` includes a Python example and its rename rule only when it
+finds a Python file. ``--spec-only`` leaves them out even then.
 
 ``--fastapi module:attr`` sets up a FastAPI app, whose spec is its own export:
 
@@ -23,8 +24,10 @@ from __future__ import annotations
 
 import re
 import shlex
+from pathlib import Path
 
-from .core.config import FILENAME, TEMPLATE
+from .core.config import FILENAME, SPEC_ONLY_TEMPLATE, TEMPLATE
+from .core.gitio import DirFiles
 
 SCRIPT = "scripts/export_openapi.py"
 EXPORT = "build/openapi.json"
@@ -120,8 +123,10 @@ entries:
 
 
 def files(fastapi: str | None = None, spec: str | None = None,
-          export: str | None = None, output: str | None = None) -> dict[str, str]:
+          export: str | None = None, output: str | None = None, *, spec_only: bool = False) -> dict[str, str]:
     """Path -> content of the files to write."""
+    if spec_only and (fastapi is not None or export is not None):
+        raise ValueError("--spec-only cannot be combined with --fastapi or --export")
     if fastapi is not None and export is not None:
         raise ValueError("--fastapi and --export exclude each other: --fastapi writes its own export script")
     if export is not None:
@@ -135,6 +140,8 @@ def files(fastapi: str | None = None, spec: str | None = None,
     if fastapi is None:
         if spec is not None:
             raise ValueError("--spec needs --fastapi or --export")
+        if spec_only or not any(p.endswith(".py") for p in DirFiles(Path.cwd()).paths()):
+            return {FILENAME: SPEC_ONLY_TEMPLATE}
         return {FILENAME: TEMPLATE}
     if not (m := re.fullmatch(r"([A-Za-z_][\w.]*):([A-Za-z_]\w*)", fastapi)):
         raise ValueError(f"--fastapi {fastapi!r}: expected module:attribute, e.g. app.main:app")

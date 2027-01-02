@@ -13,7 +13,7 @@
 #   2. after the setup is merged: the change as breaking and as drift, on one line;
 #   3. the spec updated and the change explained by one known_change on api:
 #      exit 0, with the code's copy shown on the same line ("also in `impl`").
-# Lines that need another framework's build (Gradle) are skipped, and said so.  Needs uv and the network (uvx installs the wheel's
+# Lines that export with another framework's command (Django) are skipped, and said so.  Needs uv and the network (uvx installs the wheel's
 # dependencies, the venv installs FastAPI).  CI runs it on every pull request.
 set -euo pipefail
 
@@ -64,7 +64,9 @@ expect() {   # expect PATTERN in the last output, or say what was missing
   grep -qE "$1" <<< "$out" || { echo "  expected /$1/ in:"; echo "$out" | tail -8 | sed 's/^/    /'; failed=1; }
 }
 while IFS= read -r line; do
-  if [[ "$line" == *gradlew* ]]; then echo "skipped (needs a Gradle project): $line"; continue; fi
+  if [[ "$line" == *--export* && "$line" != *"python scripts/export_openapi.py"* ]]; then
+    echo "skipped (needs that framework's project): $line"; continue
+  fi
   step "$line"
   if [[ "$line" == *"--export \"python scripts/export_openapi.py\""* ]]; then
     fastapi=$line

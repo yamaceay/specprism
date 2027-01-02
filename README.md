@@ -43,7 +43,7 @@ and `knowhow lint` flags an explanation that matches no real change.
 | source | how |
 |---|---|
 | OpenAPI 3.0 / 3.1, Swagger 2.0 | every path, operation, parameter, schema and `$ref`; Swagger 2.0 is read as its OpenAPI 3.0 equivalent |
-| code in any framework | through the OpenAPI document the framework exports: FastAPI, Django, Litestar, Spring, ASP.NET Core, NestJS, Go's swag, Rust's utoipa ([Any framework](https://github.com/yamaceay/specprism/blob/main/docs/frameworks.md)) |
+| code in any framework | through the OpenAPI document the framework exports. Run end to end: FastAPI, Django (drf-spectacular, Django Ninja), Litestar, NestJS, TypeSpec; from those projects' docs, not yet run: Spring, ASP.NET Core, Go's swag, Rust's utoipa ([Any framework](https://github.com/yamaceay/specprism/blob/main/docs/frameworks.md)) |
 | Python | statically (never imported), driven by rules; built-in presets for Pydantic, dataclasses and Typer |
 | JSON Schema | a schema or a bundle with `$defs`, such as the export of Pydantic, msgspec or marshmallow models |
 | a tree file | written by your own script, in any language (the format `specprism extract` writes) |
@@ -106,10 +106,13 @@ drift from the committed spec (without `--base`, drift only):
 uvx specprism init --fastapi app.main:app --spec openapi.yaml       # FastAPI
 uvx specprism check --base origin/main --export "python scripts/export_openapi.py"
 
-uvx specprism init --export "./gradlew generateOpenApiDocs" \
-    --output build/openapi.json --spec openapi.yaml                 # any other framework
-uvx specprism check --base origin/main --export "./gradlew generateOpenApiDocs"
+uvx specprism init --export "python manage.py spectacular --file build/openapi.yaml --validate" \
+    --output build/openapi.yaml --spec openapi.yaml                 # Django REST framework
+uvx specprism check --base origin/main --export "python manage.py spectacular --file build/openapi.yaml --validate"
 ```
+
+Any other framework that writes its spec with a command works the same way:
+the commands are in [Any framework](https://github.com/yamaceay/specprism/blob/main/docs/frameworks.md).
 
 Until the files `init` writes are on main, the check warns and checks drift
 only, so the pull request that adds them can pass. Once they are merged, the

@@ -223,6 +223,52 @@ def test_a_source_missing_on_both_sides_or_an_unknown_revision_is_still_an_error
         assert "nope" in fail("check", "--base", "nope")
 
 
+def _commit(msg: str) -> None:
+    subprocess.run(["git", "add", "-A"], check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg], check=True)
+
+
+def _api_project(path: str) -> None:
+    Path("specprism.yaml").write_text(yaml.safe_dump({"version": 1, "sources": [
+        {"namespace": "api", "extractor": "openapi", "path": path}]}))
+
+
+@pytest.mark.parametrize("base_project", [True, False])  # the base names the spec, or finds it at the root
+def test_a_renamed_spec_is_compared_with_the_base_s_old_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                             base_project: bool) -> None:
+    # Renamed and broken in one change: treating api.yaml as new would hide v1 -> v2.
+    _new_spec_repo(tmp_path, monkeypatch, project=base_project)
+    _commit("v1 at openapi.yaml")
+    Path("openapi.yaml").rename("api.yaml")
+    shutil.copy(V2, "api.yaml")
+    _api_project("api.yaml")
+    with pytest.warns(UserWarning, match="api.yaml is not at HEAD: comparing it with openapi.yaml"):
+        assert "❌" in run("check", "--base", "HEAD", code=1)
+
+
+def test_a_namespace_the_base_had_elsewhere_but_not_on_disk_is_new(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The base's project file names a spec it lacks: nothing there to compare with.
+    _new_spec_repo(tmp_path, monkeypatch, project=False)
+    Path("openapi.yaml").unlink()
+    _api_project("gone.yaml")
+    _commit("a project naming a spec that is not there")
+    shutil.copy(V1, "api.yaml")
+    _api_project("api.yaml")
+    with pytest.warns(UserWarning, match="api is new in this change"):
+        run("check", "--base", "HEAD")
+
+
+def test_a_broken_base_project_file_says_where(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _new_spec_repo(tmp_path, monkeypatch, project=False)
+    Path("openapi.yaml").unlink()
+    Path("specprism.yaml").write_text("sources: [\n")
+    _commit("broken")
+    shutil.copy(V1, "api.yaml")
+    _api_project("api.yaml")
+    assert "HEAD:specprism.yaml" in fail("check", "--base", "HEAD")
+
+
 def test_a_directory_counts_as_present(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     assert service._has(DirFiles(tmp_path), "src") and not service._has(DirFiles(tmp_path), "missing")

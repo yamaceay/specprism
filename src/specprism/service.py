@@ -212,7 +212,8 @@ def pair(specs: list[Path] | None, base: str | None, head: str | None, config: P
         base = None
     found = tuning.apply(found)
     label = head or "working tree"
-    with _exported(found.root, export, head, *([base] if base is not None else [])) as (h, *bs):
+    outputs = [s.path for s in found.sources if s.path]
+    with _exported(found.root, export, outputs, head, *([base] if base is not None else [])) as (h, *bs):
         b = load(found, h)
         return Pair(load(found, bs[0]) if bs else b, b, (base or label, label), found)
 
@@ -231,9 +232,13 @@ def _set_up_at(file: Path, rev: str) -> bool:
 
 
 @contextmanager
-def _exported(root: Path, command: str | None, *revs: str | None) -> Iterator[list[str | None]]:
+def _exported(root: Path, command: str | None, outputs: list[str],
+              *revs: str | None) -> Iterator[list[str | None]]:
     """*revs* after running *command* in each: the working tree stays None, a git revision becomes
-    the directory of a temporary checkout of it."""
+    the directory of a temporary checkout of it.
+
+    The folders of *outputs* (the sources' paths) are made first: an ignored ``build/`` is in no
+    checkout, and not every exporter makes the folder it writes to."""
     if not command:
         yield list(revs)
         return
@@ -243,6 +248,10 @@ def _exported(root: Path, command: str | None, *revs: str | None) -> Iterator[li
             if rev is not None and classify(root, rev) != "revision":
                 raise ValueError(f"--export needs the working tree or a git revision, not {rev!r}")
             where = root if rev is None else stack.enter_context(checkout(root, rev))
+            for out_path in outputs:
+                folder = (Path(where) / out_path).parent.resolve()
+                if folder.is_relative_to(Path(where).resolve()):      # a path outside is left alone
+                    folder.mkdir(parents=True, exist_ok=True)
             run = subprocess.run(command, shell=True, cwd=where, capture_output=True, encoding="utf-8",
                                  env=export_env(dict(os.environ), *_own_env()))
             if run.returncode:

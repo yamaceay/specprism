@@ -12,6 +12,13 @@ never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
 - `check` and `diff` accept `REV:PATH` for either spec file, so you can
   compare a file in git with your working tree or another revision.
 
+### Fixed
+
+- `--export` makes the folder of each source's `path` before it runs the
+  command. An ignored `build/` is in neither a fresh clone nor the checkout
+  of the base, and some exporters (drf-spectacular's `--file`) do not make
+  it, so the check stopped with exit 2.
+
 ## 0.15.0 (2026-12-30)
 
 ### Added

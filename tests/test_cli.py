@@ -290,6 +290,16 @@ def test_export_runs_in_the_working_tree_and_a_checkout_of_the_base(repo: Path) 
     assert len(worktrees.stdout.splitlines()) == 1                    # the checkout is gone
 
 
+def test_export_gets_the_folder_it_writes_to(repo: Path) -> None:
+    # An exporter that does not make build/ (drf-spectacular's --file, say): build/ is ignored, so it is
+    # in neither a fresh clone nor the checkout of the base.
+    config = yaml.safe_load((repo / "specprism.yaml").read_text())
+    config["sources"][0]["path"] = "build/openapi.yaml"
+    (repo / "specprism.yaml").write_text(yaml.safe_dump(config))
+    run("check", "--base", "HEAD", "--export", "cp spec/openapi.yaml build/openapi.yaml")
+    assert (repo / "build").is_dir()
+
+
 def _env(root: Path, cfg: str | None) -> tuple[Path, Path]:
     """A Python environment at *root* with a scripts directory and, if *cfg*, a pyvenv.cfg."""
     (root / "bin").mkdir(parents=True)

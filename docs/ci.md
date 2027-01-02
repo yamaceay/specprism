@@ -24,8 +24,9 @@ jobs:
       - uses: yamaceay/specprism@v0.15.0
 ```
 
-That compares the PR with its base branch (fetched if the checkout is
-shallow), posts the report as one PR comment that is updated on every push,
+That compares the PR with its base branch where the PR branched from it
+(fetching as much history as that takes in a shallow checkout), so what
+was merged to the branch since does not count against the PR. It posts the report as one PR comment that is updated on every push,
 adds it to the job summary, and fails the job on unexplained changes at a
 `fail_on` severity. The action's tag picks the specprism version
 (`@v0.8.0` runs specprism 0.8.0).
@@ -33,7 +34,7 @@ adds it to the job summary, and fails the job on unexplained changes at a
 | input | default | |
 |---|---|---|
 | `args` | | extra `specprism check` arguments, e.g. `--knowhow knowhow/`, or two spec files to compare instead of a base |
-| `base` | the PR's base branch | git revision, directory or baseline file |
+| `base` | the PR's base branch | git revision, directory or baseline file; a branch (`origin/...`) is compared where the PR branched from it |
 | `working-directory` | `.` | where `specprism.yaml` lives |
 | `comment` | `true` | PR comment (skipped with a warning on forks; the report stays in the job summary) |
 | `summary` | `true` | job summary |
@@ -76,8 +77,15 @@ has no `specprism.yaml` to export from; it says so in the log. Once it is
 merged, later pull requests are checked for breaking changes too.
 
 The same steps by hand, without the action, are `uvx specprism@0.15.0 check
---base "origin/${{ github.base_ref }}" --format md -o specprism.md` after a
-checkout with `fetch-depth: 0`.
+--base "$(git merge-base HEAD "origin/${{ github.base_ref }}")" --format md -o specprism.md`
+after a checkout with `fetch-depth: 0`.
+
+- Run it on `pull_request`. `pull_request_target` checks out the base
+  branch, not the pull request, so there would be nothing to compare; the
+  action stops with an error there. Checking out the PR's head under
+  `pull_request_target` runs its code (and `export` runs its commands)
+  with the base repository's secrets: never do that for a fork.
+- A failure to install specprism is an error (exit code 2), not a finding.
 
 - The project file (`specprism.yaml`) and know-how are read from the PR's
   working tree; only the sources (and the know-how ids, for `scope: new`

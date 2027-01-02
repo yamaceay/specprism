@@ -36,7 +36,8 @@ inputs:
     default: ""
   comment:
     description: >
-      Post the report as a PR comment, updated on each push.
+      Post the report as a PR comment, updated on each push; each
+      working-directory and args has its own.
       Needs `pull-requests: write`; skipped with a warning on forks.
     default: "true"
   summary:

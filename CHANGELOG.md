@@ -14,6 +14,10 @@ never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
 
 ### Fixed
 
+- Two Action steps in one pull request, for two projects, shared one
+  comment, so the later one overwrote the other. Each `working-directory`
+  and `args` now has its own comment, headed by them; the default setup
+  keeps its comment.
 - The GitHub Action compared a pull request with the tip of its base
   branch, so a PR branched before a breaking change was merged to main (a
   docs-only PR, say) failed as if it undid that change. It now compares

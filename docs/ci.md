@@ -26,8 +26,10 @@ jobs:
 
 That compares the PR with its base branch where the PR branched from it
 (fetching as much history as that takes in a shallow checkout), so what
-was merged to the branch since does not count against the PR. It posts the report as one PR comment that is updated on every push,
-adds it to the job summary, and fails the job on unexplained changes at a
+was merged to the branch since does not count against the PR. It posts the
+report as one PR comment that is updated on every push (one per project: a
+second step with another `working-directory` or `args` gets its own,
+headed by them), adds it to the job summary, and fails the job on unexplained changes at a
 `fail_on` severity. The action's tag picks the specprism version
 (`@v0.8.0` runs specprism 0.8.0).
 

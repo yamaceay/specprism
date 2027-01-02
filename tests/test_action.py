@@ -135,6 +135,18 @@ def test_second_push_updates_the_same_comment(pr: Path) -> None:
     assert "--method POST" not in log(fakes, "gh")
 
 
+def test_each_project_in_a_pr_has_its_own_comment(pr: Path) -> None:
+    # Two jobs (or steps) in one PR, one per project: neither overwrites the other's comment.
+    _, _, fakes = action(pr)
+    assert (fakes / "body").read_text().startswith("<!-- specprism-action -->\n\n❌")   # the default: as before
+    _, _, fakes = action(pr, args="--knowhow knowhow.yaml")
+    body = (fakes / "body").read_text()
+    marker = body.splitlines()[0]
+    assert marker.startswith("<!-- specprism-action: ") and "--knowhow" not in marker
+    assert body.startswith(f"{marker}\n\n`--knowhow knowhow.yaml`\n\n")
+    assert f'startswith("{marker}")' in log(fakes, "gh")                   # found by its own marker
+
+
 def test_knowhow_explains_it_and_the_check_passes(pr: Path) -> None:
     code, outputs, _ = action(pr, args="--knowhow knowhow.yaml")
     assert (code, outputs["exit-code"]) == (0, "0")
@@ -190,7 +202,7 @@ def test_a_report_too_long_for_a_comment_is_cut_at_a_line(pr: Path) -> None:
     report, body = Path(outputs["report"]).read_text(), (fakes / "body").read_text()
     assert len(report) > 65536 and code == 1
     assert len(body) <= 65536
-    assert body.startswith("<!-- specprism-action -->\n\n" + report[:1000])
+    assert body.startswith("<!-- specprism-action: ") and f"`old.yaml new.yaml`\n\n{report[:1000]}" in body
     assert body.endswith("…cut here: the full report is in the workflow run.")
     assert "--method POST" in log(fakes, "gh")
 

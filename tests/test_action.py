@@ -304,3 +304,22 @@ def test_the_merge_commit_of_a_pull_request_is_compared_with_its_first_parent(tm
     code, outputs, _ = action(work, comment="false")
     assert (code, outputs["exit-code"]) == (0, "0")
 
+
+def test_a_merge_base_deeper_than_the_deepening_steps_is_found_in_the_whole_history(tmp_path: Path) -> None:
+    # 600 commits on the PR branch put the merge base past the 50 and 500 commit steps.
+    work = _behind_main(tmp_path)
+    remote = tmp_path / "remote"
+    git(remote, "checkout", "-q", "feature")
+    tree = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=remote, capture_output=True, text=True).stdout.strip()
+    tip = subprocess.run(["git", "rev-parse", "HEAD"], cwd=remote, capture_output=True, text=True).stdout.strip()
+    for n in range(600):
+        tip = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", tree, "-p", tip,
+                              "-m", f"docs {n}"], cwd=remote, capture_output=True, text=True, check=True).stdout.strip()
+    git(remote, "update-ref", "refs/heads/feature", tip)
+    git(remote, "checkout", "-q", "main")
+    git(work, "fetch", "-q", "--depth=1", "origin", "+refs/heads/feature:refs/remotes/origin/feature")
+    git(work, "checkout", "-q", "--detach", "origin/feature")
+    code, outputs, fakes = action(work, comment="false")
+    assert (code, outputs["exit-code"]) == (0, "0")
+    assert "where this branch forked from origin/main" in (fakes / "stdout.txt").read_text()
+

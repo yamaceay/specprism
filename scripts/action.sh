@@ -69,14 +69,15 @@ if [[ "$base" == origin/* ]]; then
   if [[ -n "${GITHUB_BASE_REF:-}" ]]; then
     # Where the PR branched: fetch more history of both sides until they meet.
     head=$(git rev-parse HEAD)
-    for depth in 50 500 0; do
-      fork=$(git merge-base HEAD "$base" 2>/dev/null) && break
-      [[ "$(git rev-parse --is-shallow-repository)" == true ]] || break
+    fork=$(git merge-base HEAD "$base" 2>/dev/null)
+    for depth in 50 500 0; do                  # 0: all of it
+      [[ -z "$fork" && "$(git rev-parse --is-shallow-repository)" == true ]] || break
       if (( depth )); then
         git fetch --quiet --no-tags --deepen="$depth" origin "$refspec" "$head" 2>/dev/null
       else
         git fetch --quiet --no-tags --unshallow origin "$refspec" "$head" 2>/dev/null
       fi
+      fork=$(git merge-base HEAD "$base" 2>/dev/null)
     done
     [[ -n "${fork:-}" ]] || die "could not find where this branch forked from $base"
     echo "::notice title=specprism::comparing with $(git rev-parse --short=12 "$fork"), where this branch forked from $base"

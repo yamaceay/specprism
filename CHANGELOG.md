@@ -24,6 +24,10 @@ never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
   message.
 - On `pull_request_target`, which checks out the base branch, the Action
   compared the base with itself and passed; it now stops with an error.
+- `--export` makes the folder of each source's `path` before it runs the
+  command. An ignored `build/` is in neither a fresh clone nor the checkout
+  of the base, and some exporters (drf-spectacular's `--file`) do not make
+  it, so the check stopped with exit 2.
 - A pull request that adds a spec, with or without a `specprism.yaml`,
   stopped with an error because the spec was not at the base yet. A
   source whose file is in the head but not at the base is now new in the

@@ -23,7 +23,9 @@ temporary checkout, so the export does not need to be committed. In CI, put
 the same command in the Action's `export:` input ([CI](ci.md)).
 
 Keep the export's output out of git (`build/` in `.gitignore`), unless it is
-the committed spec itself.
+the committed spec itself. An ignored folder is in neither a fresh clone nor
+the checkout of the base, so specprism makes the folder of each source's
+`path` before it runs the command.
 
 The drf-spectacular, Django Ninja, Litestar, NestJS and TypeSpec commands
 below were run end to end and read by specprism; the flask-smorest,

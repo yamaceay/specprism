@@ -103,16 +103,25 @@ if [[ -s "$report" ]]; then
   if on "${SPECPRISM_SUMMARY:-true}" && [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     cat "$report" >> "$GITHUB_STEP_SUMMARY"
   fi
-  # One comment per PR, found by a hidden marker and updated on each push.
+  # One comment per PR and project, found by a hidden marker and updated on each push. The project
+  # is the working directory and args; the default one keeps the marker that has no key, so comments
+  # made before there were keys are still updated.
   if on "${SPECPRISM_COMMENT:-true}" && [[ -n "${SPECPRISM_PR:-}" ]]; then
+    where="$(git rev-parse --show-prefix 2>/dev/null)"
+    project="$(printf '%s' "${where%/} ${SPECPRISM_ARGS:-}" | xargs)"
+    marker="<!-- specprism-action -->" label=""
+    if [[ -n "$project" ]]; then
+      marker="<!-- specprism-action: $(printf '%s' "$project" | git hash-object --stdin | cut -c1-12) -->"
+      label="$project"
+    fi
     # A comment holds at most 65,536 characters: cut a longer report at a line.
-    marker="<!-- specprism-action -->"
-    body="$(python3 - "$report" "$marker" <<'PY'
+    body="$(python3 - "$report" "$marker" "$label" <<'PY'
 import sys
 text, room = open(sys.argv[1], encoding="utf-8").read(), 65000
 if len(text) > room:
     text = text[:text.rfind("\n", 0, room)] + "\n\n…cut here: the full report is in the workflow run.\n"
-print(f"{sys.argv[2]}\n\n{text}")
+label = sys.argv[3].replace("`", "'")
+print(f"{sys.argv[2]}\n\n" + (f"`{label}`\n\n" if label else "") + text)
 PY
 )"
     repo="${GITHUB_REPOSITORY:?}"

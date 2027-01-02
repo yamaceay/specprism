@@ -3,6 +3,12 @@
 # version, makes sure the base revision is there, writes the report to the job
 # summary and a PR comment, and sets the exit code. Plain bash + git + gh + uv,
 # so it can be tested outside Actions (tests/test_action.py).
+#
+# In a pull request, a base branch (origin/<branch>) is compared where the PR
+# branched from it (their merge base), so commits merged to the branch since
+# do not show up as the PR undoing them.  Failing to install specprism, or a
+# pull_request_target run that did not check out the PR, is an error (exit 2),
+# never a finding or a pass.
 set -uo pipefail
 
 die() { echo "::error title=specprism::$*"; exit 2; }
@@ -23,6 +29,18 @@ else
   run=(uvx --quiet specprism)
 fi
 
+"${run[@]}" --version >/dev/null 2>"${RUNNER_TEMP:-${TMPDIR:-/tmp}}/specprism-install.txt" \
+  || die "could not install specprism (${run[*]}): $(tail -n 3 "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/specprism-install.txt")"
+
+# pull_request_target checks out the base branch (GITHUB_SHA is its last commit):
+# compared with the base, it would always pass.
+if [[ "${GITHUB_EVENT_NAME:-}" == pull_request_target && -n "${GITHUB_SHA:-}" \
+      && "$(git rev-parse HEAD 2>/dev/null)" == "$GITHUB_SHA" ]]; then
+  die "pull_request_target checks out the base branch, not the pull request, so there is nothing to compare. \
+Run on pull_request, or check out the PR's head first (that runs its code, and --export runs its commands: \
+never with secrets for a fork)."
+fi
+
 # --- arguments -------------------------------------------------------------
 # Split the args input like a shell would, without evaluating it.
 args=()
@@ -41,11 +59,29 @@ base="${SPECPRISM_BASE:-}"
 if [[ -z "$base" && $specs -lt 2 && -n "${GITHUB_BASE_REF:-}" ]]; then
   base="origin/$GITHUB_BASE_REF"
 fi
-if [[ "$base" == origin/* ]] && ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
-  # A shallow checkout has no base branch; one commit of it is enough.
+if [[ "$base" == origin/* ]]; then
   branch="${base#origin/}"
-  git fetch --quiet --no-tags --depth=1 origin "+refs/heads/$branch:refs/remotes/origin/$branch" \
-    || die "could not fetch the base branch '$branch'"
+  refspec="+refs/heads/$branch:refs/remotes/origin/$branch"
+  if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+    # A shallow checkout has no base branch: fetch its tip.
+    git fetch --quiet --no-tags --depth=1 origin "$refspec" || die "could not fetch the base branch '$branch'"
+  fi
+  if [[ -n "${GITHUB_BASE_REF:-}" ]]; then
+    # Where the PR branched: fetch more history of both sides until they meet.
+    head=$(git rev-parse HEAD)
+    for depth in 50 500 0; do
+      fork=$(git merge-base HEAD "$base" 2>/dev/null) && break
+      [[ "$(git rev-parse --is-shallow-repository)" == true ]] || break
+      if (( depth )); then
+        git fetch --quiet --no-tags --deepen="$depth" origin "$refspec" "$head" 2>/dev/null
+      else
+        git fetch --quiet --no-tags --unshallow origin "$refspec" "$head" 2>/dev/null
+      fi
+    done
+    [[ -n "${fork:-}" ]] || die "could not find where this branch forked from $base"
+    echo "::notice title=specprism::comparing with $(git rev-parse --short=12 "$fork"), where this branch forked from $base"
+    base=$(git rev-parse --short=12 "$fork")
+  fi
 fi
 [[ -n "$base" ]] && args=(--base "$base" "${args[@]}")
 [[ -n "${SPECPRISM_EXPORT:-}" ]] && args+=(--export "$SPECPRISM_EXPORT")
@@ -56,6 +92,8 @@ rm -f "$report"
 echo "+ ${run[*]} check ${args[*]}"
 "${run[@]}" check "${args[@]}" --format md --output "$report"
 code=$?
+# check writes its report whenever it judged the changes: exit 1 without one is a failure to run.
+(( code == 1 )) && [[ ! -s "$report" ]] && die "specprism exited with 1 but wrote no report"
 echo "exit-code=$code" >> "${GITHUB_OUTPUT:-/dev/null}"
 [[ -s "$report" ]] && echo "report=$report" >> "${GITHUB_OUTPUT:-/dev/null}"
 

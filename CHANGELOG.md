@@ -14,6 +14,16 @@ never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
 
 ### Fixed
 
+- The GitHub Action compared a pull request with the tip of its base
+  branch, so a PR branched before a breaking change was merged to main (a
+  docs-only PR, say) failed as if it undid that change. It now compares
+  where the PR branched from the base branch, fetching as much history as
+  that takes (ADR 0016).
+- The Action reported a failure to install specprism as "unexplained
+  changes" (exit code 1); it is now an error (exit code 2) quoting uv's
+  message.
+- On `pull_request_target`, which checks out the base branch, the Action
+  compared the base with itself and passed; it now stops with an error.
 - `--export` makes the folder of each source's `path` before it runs the
   command. An ignored `build/` is in neither a fresh clone nor the checkout
   of the base, and some exporters (drf-spectacular's `--file`) do not make

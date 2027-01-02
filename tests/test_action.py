@@ -310,8 +310,10 @@ def test_a_merge_base_deeper_than_the_deepening_steps_is_found_in_the_whole_hist
     work = _behind_main(tmp_path)
     remote = tmp_path / "remote"
     git(remote, "checkout", "-q", "feature")
-    tree = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=remote, capture_output=True, text=True).stdout.strip()
-    tip = subprocess.run(["git", "rev-parse", "HEAD"], cwd=remote, capture_output=True, text=True).stdout.strip()
+    def rev(name: str) -> str:
+        return subprocess.run(["git", "rev-parse", name], cwd=remote, capture_output=True, text=True).stdout.strip()
+
+    tree, tip = rev("HEAD^{tree}"), rev("HEAD")
     for n in range(600):
         tip = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", tree, "-p", tip,
                               "-m", f"docs {n}"], cwd=remote, capture_output=True, text=True, check=True).stdout.strip()

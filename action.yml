@@ -9,7 +9,8 @@ inputs:
   base:
     description: >
       Git revision, directory or baseline file to compare against.
-      Default on pull requests: the PR's base branch (fetched if missing).
+      Default on pull requests: the PR's base branch (fetched if missing),
+      compared where the PR branched from it.
     default: ""
   args:
     description: >

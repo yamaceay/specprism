@@ -75,8 +75,10 @@ setup: with no project file, specprism reads that spec as `api` and
 ([ADR 0010](docs/adr/0010-a-root-spec-is-a-project.md)). With two such
 files, or for anything else, write a project file.
 
-A source whose file is not at the base yet, as in the pull request that
-adds the spec, is new in that change: all of it is added (info), with a
+A source whose file is not at the base is looked up where the base kept
+that namespace: a renamed spec is compared with its old file, with a
+warning. If the base had no such spec, as in the pull request that adds
+it, the source is new in that change: all of it is added (info), with a
 warning, instead of an error
 ([ADR 0017](docs/adr/0017-a-source-new-in-the-change.md)). A path missing
 on both sides is still an error.

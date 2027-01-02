@@ -14,9 +14,9 @@ of the working tree and, for a git revision, of a temporary checkout of it,
 which is then read as a directory.  A base revision without the project
 file predates the setup, so nothing there can be exported: the change that
 adds the setup is checked for drift only, with a warning (ADR 0011).
-Likewise a source whose file is in the head but not at the base is new in
-this change: the base is read without it, so all of it is added, with a
-warning (ADR 0017).  It
+Likewise a source whose file is in the head but not at the base is read from
+where the base had its namespace (a renamed spec) or, if the base had none,
+is new in this change: all of it is added, with a warning (ADR 0017).  It
 runs only when a caller passes it: never from a project file, and never
 from the MCP server.  It runs in the
 caller's environment: ``uvx`` puts specprism's own throwaway environment
@@ -218,21 +218,45 @@ def pair(specs: list[Path] | None, base: str | None, head: str | None, config: P
     outputs = [s.path for s in found.sources if s.path]
     with _exported(found.root, export, outputs, head, *([base] if base is not None else [])) as (h, *bs):
         b = load(found, h)
-        a = load(_without_new(found, bs[0], h, base or ""), bs[0]) if bs else b
+        a = load(_at_base(found, file.name, bs[0], h, base or ""), bs[0]) if bs else b
         return Pair(a, b, (base or label, label), found)
 
 
-def _without_new(found: Project, rev: str | None, head: str | None, label: str) -> Project:
-    """*found* without the sources whose file is at *head* but not at *rev*: they are new."""
+def _at_base(found: Project, name: str, rev: str | None, head: str | None, label: str) -> Project:
+    """*found* as the base *rev* reads it: a source whose file is at *head* but not at *rev* is read from
+    where the base had its namespace (a renamed spec), or left out if the base had none (it is new)."""
     if rev is None or _is_baseline(found, rev) or (classify(found.root, rev) == "revision"
                                                    and not is_revision(found.root, rev)):
         return found                                  # an unknown revision fails where it is read
     there, here = files_at(found.root, rev), files_at(found.root, head)
-    new = [s for s in found.sources if s.path and not _has(there, s.path) and _has(here, s.path)]
-    for s in new:
-        warnings.warn(f"{s.path} is not at {label}: {s.namespace} is new in this change, so all of it is "
-                      "added", stacklevel=3)
-    return found.model_copy(update={"sources": [s for s in found.sources if s not in new]}) if new else found
+    was = _paths_at(there, name, f"{label}:{name}")
+    sources = []
+    for s in found.sources:
+        if not s.path or _has(there, s.path) or not _has(here, s.path):
+            sources.append(s)                          # a path missing on both sides fails where it is read
+        elif (old := was.get(s.namespace)) and _has(there, old):
+            warnings.warn(f"{s.path} is not at {label}: comparing it with {old}, {s.namespace}'s spec there",
+                          stacklevel=3)
+            sources.append(s.model_copy(update={"path": old}))
+        else:
+            warnings.warn(f"{s.path} is not at {label}: {s.namespace} is new in this change, so all of it is "
+                          "added", stacklevel=3)
+    return found.model_copy(update={"sources": sources})
+
+
+def _paths_at(files: Files, name: str, where: str) -> dict[str, str]:
+    """Each namespace's path in the project file *name* of *files*; without one, the root spec as ``api``
+    (the setup that needs no project file)."""
+    try:
+        data = yaml.safe_load(files.read(name)) or {}
+    except FileNotFoundError:
+        specs = [n for n in SPEC_NAMES if _has(files, n)]
+        return {"api": specs[0]} if len(specs) == 1 else {}
+    except yaml.YAMLError as e:
+        raise ValueError(f"{where}: {e}") from e
+    sources = data.get("sources") if isinstance(data, dict) else None
+    return {s["namespace"]: s["path"] for s in sources or []
+            if isinstance(s, dict) and isinstance(s.get("namespace"), str) and isinstance(s.get("path"), str)}
 
 
 def _has(files: Files, path: str) -> bool:

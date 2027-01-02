@@ -70,6 +70,8 @@ install the app first, so the export can import it:
           export: python scripts/export_openapi.py
 ```
 
+The pull request that adds a spec passes: the spec is not on the base
+yet, so all of it is added, with a warning (ADR 0017).
 The pull request that adds the setup checks drift only, because its base
 has no `specprism.yaml` to export from; it says so in the log. Once it is
 merged, later pull requests are checked for breaking changes too.

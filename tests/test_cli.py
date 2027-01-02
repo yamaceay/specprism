@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ from typer.testing import CliRunner
 from specprism import service
 from specprism.cli import app
 from specprism.core.config import Project
-from specprism.core.gitio import classify
+from specprism.core.gitio import DirFiles, classify
 
 ROOT = Path(__file__).parent.parent
 EX = ROOT / "examples"
@@ -183,6 +184,48 @@ def test_windows_drive_is_not_a_revision(repo: Path, spec: str) -> None:
 def test_existing_spec_with_a_colon_wins(repo: Path) -> None:
     shutil.copy(V2, repo / "HEAD:openapi.yaml")
     run("check", "HEAD:openapi.yaml", V2)
+
+
+def _new_spec_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, project: bool) -> Path:
+    """A repository whose HEAD has no spec; the working tree adds one (and a project file)."""
+    if shutil.which("git") is None:
+        pytest.skip("git not installed")
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q"], check=True)
+    Path("README.md").write_text("hi\n")
+    subprocess.run(["git", "add", "."], check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"], check=True)
+    shutil.copy(V1, "openapi.yaml")
+    if project:
+        Path("specprism.yaml").write_text(yaml.safe_dump({"version": 1, "sources": [
+            {"namespace": "api", "extractor": "openapi", "path": "openapi.yaml"}]}))
+    return tmp_path
+
+
+@pytest.mark.filterwarnings("ignore:no specprism.yaml")
+@pytest.mark.parametrize("project", [True, False])      # a project file, or the spec at the root alone
+def test_a_spec_new_in_this_change_is_all_added(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                  project: bool) -> None:
+    _new_spec_repo(tmp_path, monkeypatch, project=project)
+    with pytest.warns(UserWarning, match="openapi.yaml is not at HEAD: api is new in this change"):
+        report = run("check", "--base", "HEAD", "-f", "json")
+    assert json.loads(report)["ok"] is True                 # everything in it is added: info
+
+
+def test_a_source_missing_on_both_sides_or_an_unknown_revision_is_still_an_error(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _new_spec_repo(tmp_path, monkeypatch, project=True)
+    Path("openapi.yaml").unlink()
+    assert "openapi.yaml" in fail("check", "--base", "HEAD")          # a typo, not a new source
+    shutil.copy(V1, "openapi.yaml")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                      # no "is new" for a revision that is not there
+        assert "nope" in fail("check", "--base", "nope")
+
+
+def test_a_directory_counts_as_present(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    assert service._has(DirFiles(tmp_path), "src") and not service._has(DirFiles(tmp_path), "missing")
 
 
 def test_project_check_against_revisions(repo: Path) -> None:

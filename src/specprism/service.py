@@ -13,7 +13,10 @@ such as a FastAPI app's OpenAPI document.  It runs in the project directory
 of the working tree and, for a git revision, of a temporary checkout of it,
 which is then read as a directory.  A base revision without the project
 file predates the setup, so nothing there can be exported: the change that
-adds the setup is checked for drift only, with a warning (ADR 0011).  It
+adds the setup is checked for drift only, with a warning (ADR 0011).
+Likewise a source whose file is in the head but not at the base is new in
+this change: the base is read without it, so all of it is added, with a
+warning (ADR 0017).  It
 runs only when a caller passes it: never from a project file, and never
 from the MCP server.  It runs in the
 caller's environment: ``uvx`` puts specprism's own throwaway environment
@@ -214,7 +217,32 @@ def pair(specs: list[Path] | None, base: str | None, head: str | None, config: P
     label = head or "working tree"
     with _exported(found.root, export, head, *([base] if base is not None else [])) as (h, *bs):
         b = load(found, h)
-        return Pair(load(found, bs[0]) if bs else b, b, (base or label, label), found)
+        a = load(_without_new(found, bs[0], h, base or ""), bs[0]) if bs else b
+        return Pair(a, b, (base or label, label), found)
+
+
+def _without_new(found: Project, rev: str | None, head: str | None, label: str) -> Project:
+    """*found* without the sources whose file is at *head* but not at *rev*: they are new."""
+    if rev is None or _is_baseline(found, rev) or (classify(found.root, rev) == "revision"
+                                                   and not is_revision(found.root, rev)):
+        return found                                  # an unknown revision fails where it is read
+    there, here = files_at(found.root, rev), files_at(found.root, head)
+    new = [s for s in found.sources if s.path and not _has(there, s.path) and _has(here, s.path)]
+    for s in new:
+        warnings.warn(f"{s.path} is not at {label}: {s.namespace} is new in this change, so all of it is "
+                      "added", stacklevel=3)
+    return found.model_copy(update={"sources": [s for s in found.sources if s not in new]}) if new else found
+
+
+def _has(files: Files, path: str) -> bool:
+    """Whether *path* is in *files*; a directory (a source's include root) counts."""
+    try:
+        files.read(path)
+    except IsADirectoryError:
+        return True
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def _set_up_at(file: Path, rev: str) -> bool:

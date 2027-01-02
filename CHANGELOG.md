@@ -12,6 +12,14 @@ never changes a format. Formats freeze at 1.0 (ADR 0014 lists them).
 - `check` and `diff` accept `REV:PATH` for either spec file, so you can
   compare a file in git with your working tree or another revision.
 
+### Fixed
+
+- A pull request that adds a spec, with or without a `specprism.yaml`,
+  stopped with an error because the spec was not at the base yet. A
+  source whose file is in the head but not at the base is now new in the
+  change: all of it is added (info), with a warning. A path missing on
+  both sides is still an error (ADR 0017).
+
 ## 0.15.0 (2026-12-30)
 
 ### Added

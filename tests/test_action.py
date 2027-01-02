@@ -203,3 +203,29 @@ def test_the_pr_that_adds_the_setup_checks_drift_only(tmp_path: Path) -> None:
     code, outputs, fakes = action(work, export="mkdir -p build && cp openapi.yaml build/openapi.yaml")
     assert (code, outputs["exit-code"]) == (0, "0")
     assert "origin/main has no specprism.yaml yet: checking drift only" in (fakes / "stderr.txt").read_text()
+
+
+def test_the_pr_that_adds_the_spec_and_the_project_passes(tmp_path: Path) -> None:
+    # main has neither yet: the spec is new in this PR, so all of it is added (info).
+    remote = tmp_path / "remote"
+    remote.mkdir()
+    git(remote, "init", "-q", "-b", "main")
+    (remote / "README.md").write_text("hi\n")
+    git(remote, "add", ".")
+    git(remote, "commit", "-qm", "init")
+    git(remote, "checkout", "-qb", "feature")
+    shutil.copy(EX / "catalog_v1.yaml", remote / "openapi.yaml")
+    (remote / "specprism.yaml").write_text(PROJECT)
+    git(remote, "add", ".")
+    git(remote, "commit", "-qm", "the spec and the project")
+    work = tmp_path / "work"
+    git(tmp_path, "clone", "-q", "--depth", "1", "--single-branch", "-b", "feature", remote.as_uri(), str(work))
+    fakes = tmp_path / "fakes"
+    fakes.mkdir()
+    for name, body in (("uvx", FAKE_UVX), ("gh", FAKE_GH)):
+        (fakes / name).write_text(body)
+        (fakes / name).chmod(0o755)
+    code, outputs, fakes = action(work, comment="false")
+    assert (code, outputs["exit-code"]) == (0, "0")
+    assert "api is new in this change" in (fakes / "stderr.txt").read_text()   # the base may be a commit
+

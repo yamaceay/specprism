@@ -22,3 +22,4 @@ is not edited once accepted: a later record supersedes it.
 | [0013](0013-plain-text-in-a-terminal.md) | `check` writes plain text to a terminal | accepted |
 | [0014](0014-formats-freeze-at-1-0.md) | Formats freeze at 1.0; until then each change says how to upgrade | accepted |
 | [0015](0015-rev-path-specs.md) | Spec arguments can name files at git revisions | accepted |
+| [0017](0017-a-source-new-in-the-change.md) | A source that is new in the change is all added | accepted |
